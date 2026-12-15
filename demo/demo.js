@@ -140,7 +140,8 @@ function drawBar() {
   bar.innerHTML = `<span class="demo-tag">${ico('flask-conical', 'w-3.5 h-3.5')} Demo</span>
     <button class="demo-btn demo-who" data-demo="roles" aria-haspopup="dialog">${r ? `${ico(r.icon)} <span><span class="demo-sub">Viewing as</span> ${r.label}</span>` : `${ico('users')} <span>Choose a role</span>`} ${ico('chevron-up', 'w-3.5 h-3.5 opacity-60')}</button>
     <button class="demo-btn" data-demo="train">${ico('graduation-cap')} <span class="demo-hide">Training</span><span class="demo-count">${done().length}/${Object.keys(TOURS).length}</span></button>
-    <button class="demo-btn demo-icon" data-demo="reset" title="Reset the demo" aria-label="Reset the demo">${ico('rotate-ccw')}</button>`;
+    <button class="demo-btn demo-icon" data-demo="reset" title="Reset the demo" aria-label="Reset the demo">${ico('rotate-ccw')}</button>
+    <button class="demo-btn demo-end" data-demo="end" title="Leave the demo and go to the Ember LMS site">${ico('log-out')} <span class="demo-hide">End demo</span></button>`;
   icons();
 }
 function closeMenus() { document.querySelectorAll('.demo-panel').forEach(p => p.remove()); }
@@ -232,8 +233,15 @@ document.addEventListener('click', e => {
   const a = b.dataset.demo;
   if (a === 'roles') return document.querySelector('.demo-panel') ? closeMenus() : rolesPanel();
   if (a === 'train') return document.querySelector('.demo-panel') ? closeMenus() : trainPanel();
+  if (a === 'end') return endDemo();
   if (a === 'reset') E().confirmDialog({ title: 'Reset the demo?', message: 'Everything you changed goes back to the starting data.', confirmLabel: 'Reset demo', danger: true }).then(ok => { if (ok) window.__fb.reset(); });
 });
+// Leave the demo: sign the demo account out (the practice data stays for next time) and go to the real site.
+async function endDemo() {
+  if (document.querySelector(".demo-tip")) endTour(); closeMenus();
+  const em = E(); try { localStorage.removeItem('ember_kiosk_device'); if (em?.auth?.currentUser) await em.signOut(em.auth); window.__fb.flush?.(); } catch (e) {}
+  location.href = '/emberlms/';
+}
 (async () => {
   await ready();
   drawBar();

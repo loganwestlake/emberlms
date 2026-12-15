@@ -11,7 +11,7 @@ const {
   pageHeader, tenantPage, previewToggle, courseCol, cHref, loadAllItems, subsCol, hasGrade, itemPoints, typeMeta,
   GRADED_TYPES, courseHex, searchBox, panel, openComposeModal, routeTokenNow, randInt, renderRoute, districtShell, getDistrictSchools,
   notify, officeStaffUids, guardianUidsOf, notifItems, notifRow, notifUnread, markNotifRead, markAllNotifsRead, NOTIF_KINDS
-} = globalThis.__ember; // helpers from app.js (see EMBER_API there)
+, refName } = globalThis.__ember; // helpers from app.js (see EMBER_API there)
 const BUILD = new URL(import.meta.url).search;
 
 // ═══════════════════════════════════════════════════════════════
@@ -719,7 +719,7 @@ function scheduleHTML(courses, settings, student = null) {
     return `
     <div class="flex items-center gap-4 px-5 py-3.5"><div class="w-24 shrink-0"><div class="text-xs text-white">${escapeHtml(p?.name || 'Unscheduled')}</div><div class="text-[11px] text-gray-500 tabular-nums">${p ? `${fmtTime(p.start)}–${fmtTime(p.end)}` : ''}</div></div>
       <span class="w-1 self-stretch rounded-full" style="background:${courseHex(c)}"></span>
-      <div class="flex-1 min-w-0"><div class="text-sm text-white truncate">${escapeHtml(c.title || '')}</div><div class="text-[11px] text-gray-500 truncate">${escapeHtml(c.ownerName || '')}${c.room ? ' · Room ' + escapeHtml(c.room) : ''}${c.days?.length && c.days.length < 5 ? ' · ' + escapeHtml(c.days.join('')) : ''}</div></div></div>`; }).join('')}</div>`;
+      <div class="flex-1 min-w-0"><div class="text-sm text-white truncate">${c.id ? refName('course', c.id, c.title || '') : escapeHtml(c.title || '')}</div><div class="text-[11px] text-gray-500 truncate">${refName('staff', c.ownerUid, c.ownerName || '')}${c.room ? ' · Room ' + escapeHtml(c.room) : ''}${c.days?.length && c.days.length < 5 ? ' · ' + escapeHtml(c.days.join('')) : ''}</div></div></div>`; }).join('')}</div>`;
 }
 
 // ═══════════════════════════════════════════════════════════════

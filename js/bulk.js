@@ -6,7 +6,7 @@ import {
 const {
   db, $, $$, ico, refreshIcons, escapeHtml, plural, displayNameOf, toDateInput, render, setTitle, showError, iconTile, badge, avatar,
   skeletonRows, emptyState, errorBox, toast, withBusy, confirmDialog, buildUrl, navigate, live, pageHeader, tenantPage, routeTokenNow, friendlyError
-} = globalThis.__ember;
+, refName } = globalThis.__ember;
 const BUILD = new URL(import.meta.url).search;
 const forms = () => import('./staff.js' + BUILD);
 const sis = () => import('./sis.js' + BUILD);
@@ -303,7 +303,7 @@ export async function viewBusRoutes(ctx) {
     const p = e.target.closest('[data-print-bus]'); if (!p) return;
     e.preventDefault();
     const x = buses.get(p.dataset.printBus);
-    const rows = leg => stopsOf(x[leg], leg).flatMap(([key, ss]) => ss.map(s => `<tr><td>${escapeHtml(fmtHM(key.split('|')[1]))}</td><td>${escapeHtml(key.split('|')[0])}</td><td>${escapeHtml(displayNameOf(s))}</td><td>${escapeHtml(gradeLabel(s.gradeLevel))}</td><td>${escapeHtml((s.contacts || [])[0]?.phone || '')}</td></tr>`)).join('');
+    const rows = leg => stopsOf(x[leg], leg).flatMap(([key, ss]) => ss.map(s => `<tr><td>${escapeHtml(fmtHM(key.split('|')[1]))}</td><td>${escapeHtml(key.split('|')[0])}</td><td>${refName('student', s.uid, displayNameOf(s))}</td><td>${escapeHtml(gradeLabel(s.gradeLevel))}</td><td>${escapeHtml((s.contacts || [])[0]?.phone || '')}</td></tr>`)).join('');
     let root = document.getElementById('print-root'); if (!root) { root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
     root.innerHTML = `<div class="pf"><div class="pf-head"><div><div class="pf-title">Bus ${escapeHtml(x.bus)} roster</div><div class="pf-sub">${escapeHtml(ctx.tenant.name)}${x.drivers.size ? ' · Driver: ' + escapeHtml([...x.drivers].join(', ')) : ''}</div></div><div class="pf-sub">Printed ${escapeHtml(new Date().toLocaleString())}</div></div>
       ${['am', 'pm'].filter(l => x[l].length).map(l => `<div class="pf-sec"><div class="pf-sec-t">${l === 'am' ? 'Morning' : 'Afternoon'} — ${x[l].length} riders</div><table><tr><th>Time</th><th>Stop</th><th>Student</th><th>Grade</th><th>Contact</th></tr>${rows(l)}</table></div>`).join('')}</div>`;

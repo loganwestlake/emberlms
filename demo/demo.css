@@ -51,3 +51,5 @@
 @keyframes demo-pulse { 50% { background: rgba(245,158,11,0.1); } }
 .demo-tip-actions { display: flex; align-items: center; gap: .4rem; margin-top: .85rem; }
 @media (prefers-reduced-motion: reduce) { .demo-spot, .demo-tip, .demo-panel, .demo-task { transition: none; animation: none; } }
+.demo-end { color: #d4d4d4; border-left: 1px solid rgba(255,255,255,0.1); border-radius: 0 999px 999px 0; padding-left: .7rem; }
+.demo-end:hover { color: #fff; }

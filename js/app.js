@@ -2468,6 +2468,7 @@ function tenantPage(ctx, active, content, course = null, { crumbs: extra = [], s
   const base = `/${ctx.slug}`;
   let subnav = '', crumbs = [], gActive = 'dashboard';
   layoutState = { ctx, district: null, course };
+  document.body.classList.toggle('refs-on', !!ctx?.isRealTeacher);
   if (subOverride) {
     return appShell({ active: gOverride || 'dashboard', subnav: subnavHTML(subOverride), crumbs: extra, banner: previewBanner(), content });
   }
@@ -5681,6 +5682,44 @@ async function doSignOut() {
   try { await signOut(auth); }
   catch (e) { redirectAfterSignOut = false; toast(friendlyError(e), 'error'); }
 }
+// ── Quick menus: click a student, pass, class or staff member to see everything connected to them ──
+let refMod = null;
+const loadRef = async () => (refMod ||= await import('./ref.js' + BUILD));
+// Wrap a name so clicking it opens its quick menu (kind: student | pass | course | staff).
+const refName = (kind, id, label, cls = '') => id ? `<span class="ref-name ${cls}" data-ref="${kind}:${escapeHtml(id)}" role="button" tabindex="0">${escapeHtml(label ?? '')}</span>` : escapeHtml(label ?? '');
+const currentCtx = () => layoutState.ctx;
+const INTERACTIVE = 'button, a, label, select, input, textarea, summary, [contenteditable]';
+function refTarget(t) {
+  const ctx = layoutState.ctx;
+  if (!ctx?.isRealTeacher || t.closest('.ref-pop, .gnav, .subnav, .tray, #demo-bar, .demo-panel, [aria-label="Breadcrumb"]')) return null;
+  const r = t.closest('[data-ref]');
+  if (r) { if (r.parentElement?.closest(INTERACTIVE)) return null; const [k, ...id] = r.dataset.ref.split(':'); return [k, id.join(':')]; }
+  const a = t.closest('a[href]');
+  if (a) {
+    const path = new URL(a.href, location.href).pathname, base = buildUrl(`/${ctx.slug}/record`) + '/';
+    const m = path.startsWith(base) && path.slice(base.length).match(/^([^/]+)\/?$/);
+    return m && m[1] !== 'me' ? ['student', decodeURIComponent(m[1])] : null;
+  }
+  const row = t.closest('.pass-row[data-pass]');
+  if (row && !t.closest(INTERACTIVE + ', .pass-more')) return ['pass', row.dataset.pass];
+  return null;
+}
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (!(t instanceof Element)) return;
+  if (refMod?.refOpen() && !refMod.refContains(t)) refMod.closeRef();
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const hit = refTarget(t);
+  if (!hit) return;
+  e.preventDefault(); e.stopPropagation();
+  loadRef().then(m => m.openRef(hit[0], hit[1], { x: e.clientX, y: e.clientY }));
+}, true);
+document.addEventListener('keydown', e => {
+  if ((e.key !== 'Enter' && e.key !== ' ') || !(e.target instanceof Element) || !e.target.matches('[data-ref]')) return;
+  const hit = refTarget(e.target); if (!hit) return;
+  e.preventDefault(); const b = e.target.getBoundingClientRect();
+  loadRef().then(m => m.openRef(hit[0], hit[1], { x: b.left, y: b.bottom }));
+});
 document.addEventListener('click', async e => {
   const t = e.target;
   if (!(t instanceof Element)) return;
@@ -5800,7 +5839,7 @@ async function renderRoute() {
   if (!authReady) return;
   currentUser = auth.currentUser; // source of truth, even mid sign-in while routing is suppressed
   const t = ++routeToken;
-  clearSubs(); closeAllModals(); closeSidebar(); closeTray();
+  clearSubs(); closeAllModals(); closeSidebar(); closeTray(); refMod?.closeRef();
   watchNotifications();
   contentCache.clear();
   layoutState = { ctx: null, district: null, course: null };
@@ -5859,7 +5898,7 @@ const EMBER_API = {
   toast, copyText, withBusy, openModal, modalHeader, modalBody, modalFooter, confirmDialog, buildUrl, navigate, live, unsubs,
   pageHeader, tenantPage, previewToggle, courseCol, cHref, myCourses, loadAllItems, subsCol, hasGrade, itemPoints, typeMeta,
   GRADED_TYPES, courseHex, searchBox, panel, openComposeModal, ls, routeTokenNow, randInt, initials, renderRoute,
-  ensureStudentId, backfillStudentIds, gradYearFor, classPeriods, auth, secondaryAuth, secondaryDb, signInWithEmailAndPassword, signOut, isKioskUser, workAreas, ownAreas, WORK_AREAS, cleanUsername, usernameEmail, validUsername, usernameTaken, suggestUsername, reserveUsername, createUsernameLogin
+  ensureStudentId, backfillStudentIds, gradYearFor, classPeriods, auth, secondaryAuth, secondaryDb, signInWithEmailAndPassword, signOut, isKioskUser, workAreas, ownAreas, WORK_AREAS, cleanUsername, usernameEmail, validUsername, usernameTaken, suggestUsername, reserveUsername, createUsernameLogin, refName, currentCtx
 };
 globalThis.__ember = EMBER_API;
 export {
@@ -5869,5 +5908,5 @@ export {
   toast, copyText, withBusy, openModal, modalHeader, modalBody, modalFooter, confirmDialog, buildUrl, navigate, live, unsubs,
   pageHeader, tenantPage, previewToggle, courseCol, cHref, myCourses, loadAllItems, subsCol, hasGrade, itemPoints, typeMeta,
   GRADED_TYPES, courseHex, searchBox, panel, openComposeModal, ls, routeTokenNow, randInt, initials, renderRoute,
-  ensureStudentId, backfillStudentIds, gradYearFor, classPeriods, auth, secondaryAuth, secondaryDb, signInWithEmailAndPassword, signOut, isKioskUser, workAreas, ownAreas, WORK_AREAS, cleanUsername, usernameEmail, validUsername, usernameTaken, suggestUsername, reserveUsername, createUsernameLogin
+  ensureStudentId, backfillStudentIds, gradYearFor, classPeriods, auth, secondaryAuth, secondaryDb, signInWithEmailAndPassword, signOut, isKioskUser, workAreas, ownAreas, WORK_AREAS, cleanUsername, usernameEmail, validUsername, usernameTaken, suggestUsername, reserveUsername, createUsernameLogin, refName, currentCtx
 };
