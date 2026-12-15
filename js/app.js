@@ -791,20 +791,20 @@ function viewLanding() {
       <div class="lp-row"><span class="lp-dot bg-[#F59E0B]"></span><span class="flex-1">Signed out 1:05 PM by Ann Lovelace</span><span class="lp-pill">Notified</span></div>` },
   ];
   const pillars = [
-    { icon: 'book-open', tone: 'amber', title: 'Teach', items: ['Courses, modules & auto-graded quizzes', 'Gradebook, report cards & lesson plans', 'Period 1–7 sections for every teacher'] },
-    { icon: 'contact', tone: 'blue', title: 'Run the school', items: ['Attendance, discipline & detailed family reports', 'Counselor scheduling with shortened days, dual enrollment & OJT', 'Front office late sign-in, pickups & student finder'] },
-    { icon: 'heart-pulse', tone: 'red', title: 'Care for students', items: ['Health office visits, IHPs, injuries & medication counts', 'IEP · 504 · ELL caseloads, private staff comments', 'Family Access with real-time notifications'] },
-    { icon: 'ticket', tone: 'violet', title: 'Move safely', items: ['Ember Pass with live anti-screenshot codes', 'Locked-down kiosk with student-ID check', 'Keep-apart rules, room limits & hall sweeps'] },
+    { icon: 'book-open', tone: 'amber', title: 'Teaching', items: ['Courses, modules and auto-graded quizzes', 'Gradebook, report cards and lesson-plan review', 'A Period 1–7 section for every teacher'] },
+    { icon: 'contact', tone: 'blue', title: 'School operations', items: ['Attendance office with each day’s absences and tardies', 'Discipline referrals with a detailed report for families', 'Counselor scheduling, including shortened days, dual enrollment and OJT', 'Front office late sign-in, pickups and a student finder'] },
+    { icon: 'heart-pulse', tone: 'red', title: 'Student care', items: ['Health office visits, IHPs, injuries and medication counts', 'IEP, 504 and ELL caseloads and private staff comments', 'Family Access with notifications'] },
+    { icon: 'ticket', tone: 'violet', title: 'Hall passes', items: ['Ember Pass with a live code that changes every 30 seconds', 'A locked kiosk that checks student IDs, plus keep-apart rules and room limits'] },
   ];
   const workspaces = [
     ['presentation', 'Teachers & subs'], ['shield-check', 'Administrators'], ['heart-handshake', 'Counselors & SPED'], ['briefcase-medical', 'Nurses'], ['building-2', 'Front office'],
     ['utensils', 'Food service'], ['bus', 'Transportation'], ['library', 'Library & devices'], ['trophy', 'Athletics'], ['server-cog', 'IT & data'], ['graduation-cap', 'Students'], ['users', 'Families'],
   ];
   const trust = [
-    ['user-round-check', 'Username sign-in', 'Everyone signs in with school + username — no student or staff email needed.'],
-    ['lock-keyhole', 'Each role sees only its own work', 'A lunch account can’t open a course; IT can’t read the health office. Enforced by database rules, not just hidden buttons.'],
-    ['history', 'Everything is timestamped', 'Clinic visits, device handoffs, pickups, schedule changes and permission edits keep a who-and-when history.'],
-    ['gauge', 'Tested at 1,000 students', 'Stress-tested with 1,000 students and 45 teachers — the busy screens read only what they need.'],
+    ['user-round-check', 'Username sign-in', 'Staff, students and families sign in with their school and a username, so nobody needs an email address to log in.'],
+    ['lock-keyhole', 'Access by role', 'A lunch account can’t open a course, and IT can’t read the health office. Firestore security rules enforce this on the server.'],
+    ['history', 'Timestamped history', 'Clinic visits, device hand-offs, pickups, schedule changes and permission edits record who did what and when.'],
+    ['gauge', 'Tested with 1,000 students', 'In a test school with 1,000 students and 45 teachers, the busiest front-office screens went from about 7,000 database reads to about 700.'],
   ];
   render(`
     <div class="lp view-enter">
@@ -817,9 +817,9 @@ function viewLanding() {
 
       <header class="lp-wrap lp-hero">
         <div class="lp-hero-copy">
-          <div class="lp-chip"><span class="w-1.5 h-1.5 rounded-full bg-[#F59E0B] animate-pulse"></span> Learning + student information, in one place</div>
+          <div class="lp-chip"><span class="w-1.5 h-1.5 rounded-full bg-[#F59E0B] animate-pulse"></span> LMS and student information system</div>
           <h1 class="lp-h1">Teaching,<br><span class="lp-h1-accent">refined.</span></h1>
-          <p class="lp-lead">Ember runs the whole school day — classes and grades, attendance and scheduling, hall passes, the health office and Family Access — with a calm dashboard for every person in the building.</p>
+          <p class="lp-lead">Ember covers classes and grades, attendance and scheduling, hall passes, the health office and Family Access. Each person in the building signs in to a dashboard for their own job.</p>
           <div class="flex flex-col sm:flex-row gap-3">${cta}${cta2}</div>
           ${signedIn ? '' : `<div class="lp-roles"><span class="text-xs text-gray-500">Sign in as</span>${roles.map(([k, i, l]) => `<a href="${buildUrl(`/login?as=${k}`)}" class="lp-role">${ico(i, 'w-3.5 h-3.5')} ${l}</a>`).join('')}</div>`}
         </div>
@@ -834,30 +834,30 @@ function viewLanding() {
         </div>
       </header>
 
-      <section class="lp-wrap lp-stats">${[['12', 'role dashboards'], ['7', 'periods scheduled per teacher'], ['1,000+', 'students stress-tested'], ['0', 'emails needed to sign in']].map(([n, l]) => `<div><div class="lp-stat">${n}</div><div class="text-xs text-gray-500">${l}</div></div>`).join('')}</section>
+      <section class="lp-wrap lp-stats">${[['12', 'role dashboards'], ['7', 'periods scheduled per teacher'], ['1,000', 'students in our stress test'], ['0', 'emails needed to sign in']].map(([n, l]) => `<div><div class="lp-stat">${n}</div><div class="text-xs text-gray-500">${l}</div></div>`).join('')}</section>
 
       <section id="lp-platform" class="lp-wrap lp-section">
-        <p class="lp-eyebrow">The platform</p><h2 class="lp-h2">Four jobs. One system that talks to itself.</h2>
-        <p class="lp-sub">A late sign-in marks the tardy and sends a pass to the right class. A nurse sending a student home notifies the family. A counselor’s schedule change shows up on the student’s day. No re-typing, no second app.</p>
+        <p class="lp-eyebrow">The platform</p><h2 class="lp-h2">Teaching, school operations, student care and hall passes share one set of records.</h2>
+        <p class="lp-sub">When the front office signs in a late student, Ember marks the tardy and sends a pass to that student’s current class. If the nurse sends a student home, the family gets a notification, and a counselor’s schedule change appears on the student’s own schedule.</p>
         <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-10">${pillars.map(p => `<article class="lp-pillar">${iconTile(p.icon, p.tone)}<h3 class="font-serif text-2xl text-white mt-4 mb-3">${p.title}</h3><ul class="space-y-2">${p.items.map(x => `<li class="flex gap-2 text-sm text-gray-400">${ico('check', 'w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5')}<span>${x}</span></li>`).join('')}</ul></article>`).join('')}</div>
       </section>
 
       <section id="lp-roles" class="lp-wrap lp-section">
         <div class="lp-split">
-          <div><p class="lp-eyebrow">Who it’s for</p><h2 class="lp-h2">Everyone gets their own front door.</h2><p class="lp-sub">The district creates accounts for each school. Each person signs in and lands on the dashboard for their job — and only that one.</p>
-            <ol class="lp-steps">${['District creates accounts', 'Everyone signs in with a username', 'Each role lands on its own dashboard', 'Work flows to the right person'].map((s, i) => `<li><span>${i + 1}</span>${s}</li>`).join('')}</ol></div>
+          <div><p class="lp-eyebrow">Who it’s for</p><h2 class="lp-h2">A dashboard for each job</h2><p class="lp-sub">Every account belongs to one school and one job, so a cafeteria account never sees a gradebook.</p>
+            <ol class="lp-steps">${['The district creates accounts at each school', 'Staff, students and families sign in with their school and a username', 'Each person lands on their own dashboard', 'Hand-offs go to the next person: teacher to office, nurse or admin to family'].map((s, i) => `<li><span>${i + 1}</span>${s}</li>`).join('')}</ol></div>
           <div class="lp-role-grid">${workspaces.map(([i, l]) => `<div class="lp-role-card">${ico(i, 'w-5 h-5 text-[#F59E0B]')}<span>${l}</span></div>`).join('')}</div>
         </div>
       </section>
 
       <section id="lp-trust" class="lp-wrap lp-section">
-        <p class="lp-eyebrow">Built to be trusted</p><h2 class="lp-h2">Private by design.</h2>
+        <p class="lp-eyebrow">Security</p><h2 class="lp-h2">Privacy and access</h2>
         <div class="grid sm:grid-cols-2 gap-4 mt-10">${trust.map(([i, t, d]) => `<div class="lp-trust">${iconTile(i, 'violet')}<div><h3 class="text-white font-medium mb-1">${t}</h3><p class="text-sm text-gray-400 leading-relaxed">${d}</p></div></div>`).join('')}</div>
       </section>
 
       <section class="lp-wrap lp-final">
         <h2 class="lp-h2 !text-5xl sm:!text-6xl">Light the <span class="lp-h1-accent">spark.</span></h2>
-        <p class="lp-sub mx-auto">Bring your school onto Ember — or start a free classroom of your own in under a minute.</p>
+        <p class="lp-sub mx-auto">Bring your school onto Ember, or start a free classroom of your own.</p>
         <div class="flex flex-col sm:flex-row gap-3 justify-center mt-8">${cta}${cta2}</div>
       </section>
 
@@ -877,7 +877,7 @@ function viewLanding() {
 // AUTH SCREENS (shared shell)
 // ═══════════════════════════════════════════════════════════════
 function authShell({ eyebrow, headline, blurb, content }) {
-  const perks = ['Classes, grades & attendance in one place', 'A dashboard for every role — staff, students, families, district', 'Ember Pass, health office, scheduling & Family Access'];
+  const perks = ['Classes, grades and attendance', 'A dashboard for each role: staff, students, families and district', 'Ember Pass, the health office, scheduling and Family Access'];
   return `<div class="min-h-[100dvh] flex view-enter">
     <div class="hidden lg:flex w-1/2 bg-[#050505] relative overflow-hidden border-r border-white/[0.08]">
       <div class="glow bottom-0 left-0 w-[600px] h-[600px] bg-[#F59E0B]/10"></div>
