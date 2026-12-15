@@ -176,8 +176,12 @@ service cloud.firestore {
 
       match /announcements/{a} {
         allow read: if isMember(t);
-        allow create: if isStaff(t) && request.resource.data.authorUid == me();
-        allow update, delete: if isStaff(t);
+        allow create: if isStaff(t) && request.resource.data.authorUid == me()
+          && (request.resource.data.get('authorRole', 'staff') != 'admin' || isAdmin(t));
+        // Only the author can change their own announcement (and can't hand it to someone else); admins can change any.
+        allow update: if isAdmin(t) || (isStaff(t) && resource.data.authorUid == me() && request.resource.data.authorUid == me()
+          && request.resource.data.get('authorRole', 'staff') == resource.data.get('authorRole', 'staff'));
+        allow delete: if isAdmin(t) || (isStaff(t) && resource.data.authorUid == me());
       }
 
       match /plans/{p} {
@@ -217,7 +221,12 @@ service cloud.firestore {
         }
 
         // Teacher-managed course tools
-        match /announcements/{a} { allow read: if canReadCourse(t, c); allow write: if isStaff(t); }
+        // Course announcements: the course's teacher (or an admin) posts; only the author, the course teacher or an admin edit.
+        match /announcements/{a} {
+          allow read: if canReadCourse(t, c);
+          allow create: if (isAdmin(t) || (isStaff(t) && get(/databases/$(database)/documents/tenants/$(t)/courses/$(c)).data.ownerUid == me())) && request.resource.data.authorUid == me();
+          allow update, delete: if isAdmin(t) || (isStaff(t) && (resource.data.authorUid == me() || get(/databases/$(database)/documents/tenants/$(t)/courses/$(c)).data.ownerUid == me()));
+        }
         match /files/{f}         { allow read: if canReadCourse(t, c); allow write: if isStaff(t); }
         // Contents of small uploaded files (no Firebase Storage). One doc per file, under 1 MB.
         match /fileBlobs/{f}     { allow read: if canReadCourse(t, c); allow write: if isStaff(t); }

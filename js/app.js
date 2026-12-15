@@ -755,141 +755,134 @@ async function goToAccount(user = currentUser) {
 function viewLanding() {
   setTitle();
   const signedIn = !!currentUser;
-  const features = [
-    { icon: 'layers', title: 'Modules & items', desc: 'Pages, assignments, quizzes and links — organised into clean, reorderable modules.' },
-    { icon: 'list-checks', title: 'Auto-graded quizzes', desc: 'Build multiple-choice quizzes in seconds. Scores land in the gradebook instantly.' },
-    { icon: 'award', title: 'Gradebook', desc: 'Grade submissions with feedback, see every student at a glance, export to CSV.' },
-    { icon: 'users', title: 'Student accounts', desc: 'Usernames and passwords — no student email needed. Add a whole class in one paste.' },
-    { icon: 'clipboard-check', title: 'Lesson plan reviews', desc: 'Teachers submit weekly plans. Admins approve or request changes with comments.' },
-    { icon: 'building-2', title: 'Schools & districts', desc: 'District admins oversee schools. School admins oversee teachers. Data never crosses tenants.' },
-  ];
-  const steps = [
-    { n: '01', title: 'Create your space', desc: 'Start a personal classroom or join your school with a 6-character code.' },
-    { n: '02', title: 'Add your students', desc: 'Paste a class list — usernames and passwords are generated for you.' },
-    { n: '03', title: 'Teach', desc: 'Build modules, post announcements, grade work. Students see it the moment they log in.' },
-  ];
-  const primaryCta = signedIn
+  const cta = signedIn
     ? `<button data-goto-account class="btn btn-primary btn-lg">Go to my account ${ico('arrow-right')}</button>`
-    : `<a href="${buildUrl('/signup')}" class="btn btn-primary btn-lg">Get started — free ${ico('arrow-right')}</a>`;
-  const secondaryCta = signedIn
-    ? `<a href="${buildUrl('/signup')}" class="btn btn-secondary btn-lg">Create another account</a>`
-    : `<a href="${buildUrl('/login')}" class="btn btn-secondary btn-lg">Sign in</a>`;
-
-  // A lightweight product preview built from the real design tokens.
-  const preview = `
-    <div class="relative mx-auto max-w-5xl">
-      <div class="absolute -inset-x-10 -top-10 -bottom-10 bg-gradient-to-b from-[#F59E0B]/10 via-[#8B5CF6]/5 to-transparent blur-3xl pointer-events-none"></div>
-      <div class="relative rounded-2xl border border-white/10 bg-[#0D0D0D] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] overflow-hidden" aria-hidden="true">
-        <div class="flex items-center gap-1.5 px-4 h-9 border-b border-white/[0.06] bg-[#111]">
-          <span class="w-2.5 h-2.5 rounded-full bg-white/10"></span><span class="w-2.5 h-2.5 rounded-full bg-white/10"></span><span class="w-2.5 h-2.5 rounded-full bg-white/10"></span>
-          <span class="ml-3 text-[10px] text-gray-600 font-mono">emberlms / lincoln-high</span>
-        </div>
-        <div class="flex text-left">
-          <div class="hidden sm:block w-44 border-r border-white/[0.06] bg-[#070707] p-4 space-y-1.5">
-            <div class="text-[9px] uppercase tracking-widest text-gray-600 mb-3">Classroom</div>
-            ${['Dashboard', 'Students', 'Announcements', 'Lesson Plans'].map((x, i) => `<div class="text-[11px] px-2 py-1.5 rounded ${i === 0 ? 'bg-white/[0.06] text-white border-l-2 border-[#F59E0B]' : 'text-gray-500'}">${x}</div>`).join('')}
-          </div>
-          <div class="flex-1 p-4 sm:p-6">
-            <div class="text-[10px] text-[#F59E0B] uppercase tracking-widest mb-1">Lincoln High</div>
-            <div class="font-serif text-lg sm:text-xl text-white mb-4">Good morning, Ms. Rivera</div>
-            <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
-              ${[['grad-amber', 'BIO 101', 'Biology'], ['grad-violet', 'ENG 2', 'English Literature'], ['grad-teal', 'ALG 1', 'Algebra I']].map(([g, c, t], i) => `
-                <div class="rounded-lg border border-white/[0.08] bg-[#141414] overflow-hidden ${i === 2 ? 'hidden md:block' : ''}">
-                  <div class="${g} h-10 sm:h-12 relative"><div class="absolute inset-0 grad-pattern opacity-40"></div></div>
-                  <div class="p-2.5 sm:p-3"><div class="text-[9px] text-gray-500">${c}</div><div class="text-[11px] sm:text-xs text-white font-serif">${t}</div>
-                  <div class="mt-2 h-1 rounded-full bg-white/[0.06]"><div class="h-1 rounded-full bg-[#F59E0B]" style="width:${[72, 45, 88][i]}%"></div></div></div>
-                </div>`).join('')}
-            </div>
-            <div class="mt-3 rounded-lg border border-white/[0.08] bg-[#141414] p-3 flex items-center gap-3">
-              <div class="w-6 h-6 rounded-md bg-[#F59E0B]/15 border border-[#F59E0B]/25"></div>
-              <div class="flex-1"><div class="text-[11px] text-white">Lab report: Photosynthesis</div><div class="text-[9px] text-gray-500">18 of 24 submitted · 6 need grading</div></div>
-              <span class="badge badge-amber">Grade</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>`;
-
+    : `<a href="${buildUrl('/login')}" class="btn btn-primary btn-lg">Sign in ${ico('arrow-right')}</a>`;
+  const cta2 = signedIn
+    ? `<button data-signout class="btn btn-secondary btn-lg">Sign out</button>`
+    : `<a href="${buildUrl('/signup')}" class="btn btn-secondary btn-lg">Start a free classroom</a>`;
+  const roles = [
+    ['staff', 'briefcase', 'Staff'], ['student', 'graduation-cap', 'Student'], ['parent', 'users', 'Parent'], ['district', 'landmark', 'District'],
+  ];
+  // Rotating product preview: four real Ember screens drawn with the app's own styles.
+  const screens = [
+    { key: 'teach', label: 'Teacher', icon: 'presentation', body: `
+      <div class="lp-mock-eyebrow">Lincoln High · 2026–2027</div><div class="lp-mock-title">Good morning, Ms. Rivera</div>
+      <div class="grid grid-cols-3 gap-2 mt-3">${[['grad-amber', 'P1 · English 1', 72], ['grad-violet', 'P2 · English 2', 45], ['grad-teal', 'P4 · Creative Writing', 88]].map(([g, t, w]) => `<div class="lp-card"><div class="${g} h-8 rounded-t-md relative"><div class="absolute inset-0 grad-pattern opacity-40"></div></div><div class="p-2"><div class="text-[10px] text-white truncate">${t}</div><div class="mt-1.5 h-1 rounded-full bg-white/[0.06]"><div class="h-1 rounded-full bg-[#F59E0B]" style="width:${w}%"></div></div></div></div>`).join('')}</div>
+      <div class="lp-row mt-2"><span class="lp-dot bg-[#F59E0B]"></span><span class="flex-1">Lab report · 18 of 24 turned in</span><span class="lp-pill">Grade 6</span></div>
+      <div class="lp-row"><span class="lp-dot bg-[#6ee06e]"></span><span class="flex-1">Attendance · Period 1</span><span class="lp-pill lp-pill-green">Taken</span></div>` },
+    { key: 'pass', label: 'Ember Pass', icon: 'ticket', body: `
+      <div class="lp-mock-eyebrow">Hall pass · live code changes every 30 s</div>
+      <div class="flex items-center gap-4 mt-2"><div class="lp-ring"><div class="lp-ring-in"><span class="text-white text-lg font-semibold tabular-nums">2:41</span><span class="text-[9px] text-gray-500">of 5:00</span></div></div>
+        <div class="flex-1 min-w-0"><div class="lp-mock-title !text-lg">Ada Lovelace</div><div class="text-[11px] text-gray-400">Rm 214 → Restroom</div><div class="text-[10px] text-gray-500 mt-1">Approved by Mr. Hall</div></div>
+        <div class="lp-code">T4K</div></div>
+      <div class="lp-row mt-3"><span class="lp-dot bg-[#f08a8a]"></span><span class="flex-1">Keep apart: not at the restroom together</span><span class="lp-pill lp-pill-red">Warned</span></div>` },
+    { key: 'health', label: 'Health Office', icon: 'heart-pulse', body: `
+      <div class="lp-mock-eyebrow">Health Office · today</div>
+      <div class="grid grid-cols-3 gap-2 mt-2">${[['In office', '2'], ['Visits', '14'], ['Sent home', '1']].map(([l, v]) => `<div class="lp-card p-2"><div class="text-[9px] text-gray-500">${l}</div><div class="text-white text-lg font-semibold">${v}</div></div>`).join('')}</div>
+      <div class="lp-table mt-2"><div class="lp-tr lp-th"><span>Check in</span><span>Reason</span><span>Disposition</span></div>
+        <div class="lp-tr"><span>08:55 AM</span><span>Headache</span><span class="text-[#6ee06e]">RETURN CLASS</span></div>
+        <div class="lp-tr"><span>09:12 AM</span><span>Injury · knee</span><span class="text-[#fcd34d]">IN OFFICE</span></div></div>` },
+    { key: 'family', label: 'Family Access', icon: 'house-heart', body: `
+      <div class="lp-mock-eyebrow">Family Access · Ada · Grade 10</div>
+      <div class="lp-row mt-2"><span class="lp-dot bg-[#6ee06e]"></span><span class="flex-1">Biology · 94% A</span><span class="lp-pill lp-pill-green">+3</span></div>
+      <div class="lp-row"><span class="lp-dot bg-[#93C5FD]"></span><span class="flex-1">Attendance · 98.2%</span><span class="lp-pill">1 tardy</span></div>
+      <div class="lp-row"><span class="lp-dot bg-[#A78BFA]"></span><span class="flex-1">Bus 7 · AM 7:12 · PM 2:58</span><span class="lp-pill">Busing</span></div>
+      <div class="lp-row"><span class="lp-dot bg-[#F59E0B]"></span><span class="flex-1">Signed out 1:05 PM by Ann Lovelace</span><span class="lp-pill">Notified</span></div>` },
+  ];
+  const pillars = [
+    { icon: 'book-open', tone: 'amber', title: 'Teach', items: ['Courses, modules & auto-graded quizzes', 'Gradebook, report cards & lesson plans', 'Period 1–7 sections for every teacher'] },
+    { icon: 'contact', tone: 'blue', title: 'Run the school', items: ['Attendance, discipline & detailed family reports', 'Counselor scheduling with shortened days, dual enrollment & OJT', 'Front office late sign-in, pickups & student finder'] },
+    { icon: 'heart-pulse', tone: 'red', title: 'Care for students', items: ['Health office visits, IHPs, injuries & medication counts', 'IEP · 504 · ELL caseloads, private staff comments', 'Family Access with real-time notifications'] },
+    { icon: 'ticket', tone: 'violet', title: 'Move safely', items: ['Ember Pass with live anti-screenshot codes', 'Locked-down kiosk with student-ID check', 'Keep-apart rules, room limits & hall sweeps'] },
+  ];
+  const workspaces = [
+    ['presentation', 'Teachers & subs'], ['shield-check', 'Administrators'], ['heart-handshake', 'Counselors & SPED'], ['briefcase-medical', 'Nurses'], ['building-2', 'Front office'],
+    ['utensils', 'Food service'], ['bus', 'Transportation'], ['library', 'Library & devices'], ['trophy', 'Athletics'], ['server-cog', 'IT & data'], ['graduation-cap', 'Students'], ['users', 'Families'],
+  ];
+  const trust = [
+    ['user-round-check', 'Username sign-in', 'Everyone signs in with school + username — no student or staff email needed.'],
+    ['lock-keyhole', 'Each role sees only its own work', 'A lunch account can’t open a course; IT can’t read the health office. Enforced by database rules, not just hidden buttons.'],
+    ['history', 'Everything is timestamped', 'Clinic visits, device handoffs, pickups, schedule changes and permission edits keep a who-and-when history.'],
+    ['gauge', 'Tested at 1,000 students', 'Stress-tested with 1,000 students and 45 teachers — the busy screens read only what they need.'],
+  ];
   render(`
-    <div class="min-h-[100dvh] relative overflow-hidden view-enter">
-      <div class="glow top-0 left-1/2 -translate-x-1/2 w-[900px] h-[700px] bg-[#F59E0B]/10"></div>
-      <div class="glow top-40 right-0 w-[500px] h-[500px] bg-[#8B5CF6]/10"></div>
-
-      <nav class="relative z-20 max-w-6xl mx-auto px-5 sm:px-6 py-5 sm:py-6 flex justify-between items-center gap-3">
+    <div class="lp view-enter">
+      <div class="lp-bg" aria-hidden="true"><div class="lp-orb lp-orb-a"></div><div class="lp-orb lp-orb-b"></div><div class="lp-grid"></div>${Array.from({ length: 14 }, (_, i) => `<span class="lp-ember" style="--x:${(i * 37) % 100}%;--d:${6 + (i % 5) * 1.7}s;--delay:-${(i * 1.3) % 9}s;--s:${2 + (i % 3)}px"></span>`).join('')}</div>
+      <nav class="lp-nav"><div class="lp-wrap flex items-center justify-between gap-3 h-16">
         ${logo()}
-        <div class="flex items-center gap-2 sm:gap-3 text-sm">
-          ${signedIn ? `
-            <span class="hidden md:inline text-xs text-gray-500 truncate max-w-[200px]">${escapeHtml(currentUser.email || '')}</span>
-            <button data-signout class="btn btn-ghost btn-sm">Sign out</button>
-            <button data-goto-account class="btn btn-primary btn-sm">My account</button>
-          ` : `
-            <a href="${buildUrl('/login')}" class="btn btn-ghost btn-sm">Sign in</a>
-            <a href="${buildUrl('/signup')}" class="btn btn-primary btn-sm">Get started</a>
-          `}
-        </div>
-      </nav>
+        <div class="hidden md:flex items-center gap-6 text-sm text-gray-400"><button data-lp-jump="lp-platform" class="hover:text-white">Platform</button><button data-lp-jump="lp-roles" class="hover:text-white">Who it’s for</button><button data-lp-jump="lp-trust" class="hover:text-white">Security</button></div>
+        <div class="flex items-center gap-2">${signedIn ? `<button data-goto-account class="btn btn-primary btn-sm">My account</button>` : `<a href="${buildUrl('/login')}" class="btn btn-ghost btn-sm">Sign in</a><a href="${buildUrl('/signup')}" class="btn btn-primary btn-sm hidden sm:inline-flex">Get started</a>`}</div>
+      </div></nav>
 
-      <section class="relative z-10 max-w-5xl mx-auto px-5 sm:px-6 pt-10 sm:pt-16 pb-16 sm:pb-20 text-center">
-        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/10 bg-white/[0.03] text-xs text-gray-400 mb-8">
-          <span class="w-1.5 h-1.5 rounded-full bg-[#F59E0B] animate-pulse"></span> Built for teachers, loved by students
+      <header class="lp-wrap lp-hero">
+        <div class="lp-hero-copy">
+          <div class="lp-chip"><span class="w-1.5 h-1.5 rounded-full bg-[#F59E0B] animate-pulse"></span> Learning + student information, in one place</div>
+          <h1 class="lp-h1">Teaching,<br><span class="lp-h1-accent">refined.</span></h1>
+          <p class="lp-lead">Ember runs the whole school day — classes and grades, attendance and scheduling, hall passes, the health office and Family Access — with a calm dashboard for every person in the building.</p>
+          <div class="flex flex-col sm:flex-row gap-3">${cta}${cta2}</div>
+          ${signedIn ? '' : `<div class="lp-roles"><span class="text-xs text-gray-500">Sign in as</span>${roles.map(([k, i, l]) => `<a href="${buildUrl(`/login?as=${k}`)}" class="lp-role">${ico(i, 'w-3.5 h-3.5')} ${l}</a>`).join('')}</div>`}
         </div>
-        <h1 class="font-serif text-5xl sm:text-6xl md:text-7xl text-white leading-[1.05] mb-6">Teaching,<br><span class="italic text-[#F59E0B]">refined.</span></h1>
-        <p class="text-lg md:text-xl text-gray-400 max-w-2xl mx-auto mb-10 leading-relaxed">A calm, modern learning platform for schools, districts, and independent teachers — courses, quizzes, grading and lesson planning in one place.</p>
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4 max-w-xs sm:max-w-none mx-auto">${primaryCta}${secondaryCta}</div>
-        <p class="text-xs text-gray-600 mt-6">No credit card · No setup fees · Works on any device</p>
-      </section>
-
-      <section class="relative z-10 px-5 sm:px-6 pb-24">${preview}</section>
-
-      <section class="relative z-10 max-w-6xl mx-auto px-5 sm:px-6 pb-24">
-        <div class="text-center mb-12">
-          <p class="text-xs text-[#F59E0B] uppercase tracking-[0.3em] mb-3">Everything you need</p>
-          <h2 class="font-serif text-3xl sm:text-4xl text-white">One place for the whole school day.</h2>
-        </div>
-        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-          ${features.map(f => `
-            <div class="card card-hover p-6">
-              ${iconTile(f.icon, 'amber')}
-              <h3 class="font-serif text-xl text-white mt-4 mb-2">${f.title}</h3>
-              <p class="text-sm text-gray-500 leading-relaxed">${f.desc}</p>
-            </div>`).join('')}
-        </div>
-      </section>
-
-      <section class="relative z-10 max-w-6xl mx-auto px-5 sm:px-6 pb-24">
-        <div class="card p-6 sm:p-10">
-          <p class="text-xs text-[#8B5CF6] uppercase tracking-[0.3em] mb-3">How it works</p>
-          <h2 class="font-serif text-3xl text-white mb-10">Up and running before first period.</h2>
-          <div class="grid md:grid-cols-3 gap-8">
-            ${steps.map(s => `<div><div class="font-mono text-sm text-[#8B5CF6] mb-3">${s.n}</div><h3 class="font-serif text-xl text-white mb-2">${s.title}</h3><p class="text-sm text-gray-500 leading-relaxed">${s.desc}</p></div>`).join('')}
+        <div class="lp-hero-art">
+          <div class="lp-window" data-lp-window>
+            <div class="lp-window-bar"><span></span><span></span><span></span><div class="lp-tabs" role="tablist" aria-label="Preview">${screens.map((s, i) => `<button role="tab" class="lp-tab" data-lp-tab="${i}" aria-selected="${i === 0}">${ico(s.icon, 'w-3 h-3')} <span>${s.label}</span></button>`).join('')}</div></div>
+            <div class="lp-window-body">${screens.map((s, i) => `<div class="lp-screen ${i === 0 ? 'is-on' : ''}" data-lp-screen="${i}">${s.body}</div>`).join('')}</div>
+            <div class="lp-progress"><span data-lp-progress></span></div>
           </div>
+          <div class="lp-float lp-float-a">${ico('bell-ring', 'w-4 h-4 text-[#F59E0B]')}<div><div class="text-[11px] text-white">Ada is on the way (late)</div><div class="text-[10px] text-gray-500">Front office · 8:14 AM</div></div></div>
+          <div class="lp-float lp-float-b">${ico('id-card', 'w-4 h-4 text-[#A78BFA]')}<div><div class="text-[11px] text-white font-mono">2030-0001-1</div><div class="text-[10px] text-gray-500">Chromebook assigned</div></div></div>
+        </div>
+      </header>
+
+      <section class="lp-wrap lp-stats">${[['12', 'role dashboards'], ['7', 'periods scheduled per teacher'], ['1,000+', 'students stress-tested'], ['0', 'emails needed to sign in']].map(([n, l]) => `<div><div class="lp-stat">${n}</div><div class="text-xs text-gray-500">${l}</div></div>`).join('')}</section>
+
+      <section id="lp-platform" class="lp-wrap lp-section">
+        <p class="lp-eyebrow">The platform</p><h2 class="lp-h2">Four jobs. One system that talks to itself.</h2>
+        <p class="lp-sub">A late sign-in marks the tardy and sends a pass to the right class. A nurse sending a student home notifies the family. A counselor’s schedule change shows up on the student’s day. No re-typing, no second app.</p>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-10">${pillars.map(p => `<article class="lp-pillar">${iconTile(p.icon, p.tone)}<h3 class="font-serif text-2xl text-white mt-4 mb-3">${p.title}</h3><ul class="space-y-2">${p.items.map(x => `<li class="flex gap-2 text-sm text-gray-400">${ico('check', 'w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5')}<span>${x}</span></li>`).join('')}</ul></article>`).join('')}</div>
+      </section>
+
+      <section id="lp-roles" class="lp-wrap lp-section">
+        <div class="lp-split">
+          <div><p class="lp-eyebrow">Who it’s for</p><h2 class="lp-h2">Everyone gets their own front door.</h2><p class="lp-sub">The district creates accounts for each school. Each person signs in and lands on the dashboard for their job — and only that one.</p>
+            <ol class="lp-steps">${['District creates accounts', 'Everyone signs in with a username', 'Each role lands on its own dashboard', 'Work flows to the right person'].map((s, i) => `<li><span>${i + 1}</span>${s}</li>`).join('')}</ol></div>
+          <div class="lp-role-grid">${workspaces.map(([i, l]) => `<div class="lp-role-card">${ico(i, 'w-5 h-5 text-[#F59E0B]')}<span>${l}</span></div>`).join('')}</div>
         </div>
       </section>
 
-      <section class="relative z-10 max-w-4xl mx-auto px-5 sm:px-6 pb-24 text-center">
-        <h2 class="font-serif text-4xl sm:text-5xl text-white mb-4">Light the <span class="italic text-[#F59E0B]">spark.</span></h2>
-        <p class="text-gray-500 mb-8">Set up your classroom in under a minute.</p>
-        <div class="flex justify-center">${primaryCta}</div>
+      <section id="lp-trust" class="lp-wrap lp-section">
+        <p class="lp-eyebrow">Built to be trusted</p><h2 class="lp-h2">Private by design.</h2>
+        <div class="grid sm:grid-cols-2 gap-4 mt-10">${trust.map(([i, t, d]) => `<div class="lp-trust">${iconTile(i, 'violet')}<div><h3 class="text-white font-medium mb-1">${t}</h3><p class="text-sm text-gray-400 leading-relaxed">${d}</p></div></div>`).join('')}</div>
       </section>
 
-      <footer class="relative z-10 border-t border-white/[0.06] py-8">
-        <div class="max-w-6xl mx-auto px-5 sm:px-6 flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-gray-600">
-          ${logo({ size: 'text-base' })}
-          <div>© ${new Date().getFullYear()} ${APP_NAME}</div>
-        </div>
-      </footer>
+      <section class="lp-wrap lp-final">
+        <h2 class="lp-h2 !text-5xl sm:!text-6xl">Light the <span class="lp-h1-accent">spark.</span></h2>
+        <p class="lp-sub mx-auto">Bring your school onto Ember — or start a free classroom of your own in under a minute.</p>
+        <div class="flex flex-col sm:flex-row gap-3 justify-center mt-8">${cta}${cta2}</div>
+      </section>
+
+      <footer class="lp-foot"><div class="lp-wrap flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-600">${logo({ size: 'text-base' })}<div class="flex gap-5"><a href="${buildUrl('/login?as=staff')}" class="hover:text-white">Staff</a><a href="${buildUrl('/login?as=student')}" class="hover:text-white">Students</a><a href="${buildUrl('/login?as=parent')}" class="hover:text-white">Families</a><a href="${buildUrl('/login?as=district')}" class="hover:text-white">District</a><a href="${buildUrl('/kiosk')}" class="hover:text-white">Kiosk</a></div><div>© ${new Date().getFullYear()} ${APP_NAME}</div></div></footer>
     </div>`);
+  // Preview tabs rotate every few seconds; clicking a tab picks it and pauses the rotation for a while.
+  const win = $('[data-lp-window]'); if (!win) return;
+  let cur = 0, paused = 0;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pick = i => { cur = i; win.querySelectorAll('[data-lp-tab]').forEach(b => b.setAttribute('aria-selected', String(+b.dataset.lpTab === i))); win.querySelectorAll('[data-lp-screen]').forEach(s => s.classList.toggle('is-on', +s.dataset.lpScreen === i)); const bar = win.querySelector('[data-lp-progress]'); if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = ''; } };
+  win.addEventListener('click', e => { const b = e.target.closest('[data-lp-tab]'); if (b) { pick(+b.dataset.lpTab); paused = Date.now() + 15000; } });
+  if (!reduce) { const id = setInterval(() => { if (!win.isConnected) return clearInterval(id); if (Date.now() > paused) pick((cur + 1) % screens.length); }, 5000); }
+  document.querySelectorAll('[data-lp-jump]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.lpJump)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' })));
 }
 
 // ═══════════════════════════════════════════════════════════════
 // AUTH SCREENS (shared shell)
 // ═══════════════════════════════════════════════════════════════
 function authShell({ eyebrow, headline, blurb, content }) {
-  const perks = ['Courses, quizzes & grading', 'Student logins without email', 'Lesson plan reviews for admins'];
+  const perks = ['Classes, grades & attendance in one place', 'A dashboard for every role — staff, students, families, district', 'Ember Pass, health office, scheduling & Family Access'];
   return `<div class="min-h-[100dvh] flex view-enter">
     <div class="hidden lg:flex w-1/2 bg-[#050505] relative overflow-hidden border-r border-white/[0.08]">
       <div class="glow bottom-0 left-0 w-[600px] h-[600px] bg-[#F59E0B]/10"></div>
       <div class="glow top-0 right-0 w-[400px] h-[400px] bg-[#8B5CF6]/10"></div>
+      <div class="lp-grid" aria-hidden="true"></div>${Array.from({ length: 9 }, (_, i) => `<span class="lp-ember" aria-hidden="true" style="--x:${(i * 41) % 100}%;--d:${7 + (i % 4) * 1.6}s;--delay:-${(i * 1.7) % 9}s;--s:${2 + (i % 3)}px"></span>`).join('')}
       <div class="relative z-10 flex flex-col justify-between p-16 w-full">
         ${logo({ size: 'text-2xl' })}
         <div>
@@ -3769,7 +3762,9 @@ function viewAnnouncements(ctx) {
   $('#new-ann-btn')?.addEventListener('click', () => openAnnouncementModal(ctx, null, col, subtitle));
   mountAnnouncementList(ctx, $('#ann-list'), col, ctx.teacherMode, subtitle);
 }
-function mountAnnouncementList(ctx, el, col, canPost, subtitle) {
+// Only the person who wrote an announcement can change it — or an administrator (and, in a course, its teacher).
+function mountAnnouncementList(ctx, el, col, canPost, subtitle, { ownerUid = null } = {}) {
+  const canEdit = a => ctx.teacherMode && (ctx.isAdmin || a.authorUid === ctx.me.uid || (ownerUid && ownerUid === ctx.me.uid));
   let docs = [];
   unsubs.push(onSnapshot(query(col, orderBy('createdAt', 'desc'), limit(50)), snap => {
     docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -3780,7 +3775,8 @@ function mountAnnouncementList(ctx, el, col, canPost, subtitle) {
     el.innerHTML = docs.map(a => `<article class="card p-5 sm:p-6 group">
       <header class="flex items-start justify-between gap-3 mb-4">
         <div class="flex items-center gap-3 min-w-0">${avatar(a.authorName || 'Teacher', a.authorPhoto)}<div class="min-w-0"><h2 class="font-serif text-lg text-white leading-snug">${escapeHtml(a.title || 'Untitled')}</h2><p class="text-xs text-gray-500">${escapeHtml(a.authorName || 'Teacher')} · <time title="${escapeHtml(formatDateTime(a.createdAt))}">${escapeHtml(timeAgo(a.createdAt))}</time></p></div></div>
-        ${canPost ? `<div class="row-actions shrink-0"><button data-edit-ann="${a.id}" class="btn-icon" aria-label="Edit">${ico('pencil', 'w-3.5 h-3.5')}</button><button data-del-ann="${a.id}" class="btn-icon danger" aria-label="Delete">${ico('trash-2', 'w-3.5 h-3.5')}</button></div>` : ''}
+        ${a.authorRole === 'admin' ? `<span class="badge badge-red shrink-0">${ico('shield-check', 'w-3 h-3')} Administration</span>` : ''}
+        ${canEdit(a) ? `<div class="row-actions shrink-0"><button data-edit-ann="${a.id}" class="btn-icon" aria-label="Edit">${ico('pencil', 'w-3.5 h-3.5')}</button><button data-del-ann="${a.id}" class="btn-icon danger" aria-label="Delete">${ico('trash-2', 'w-3.5 h-3.5')}</button></div>` : ''}
       </header>
       <div class="prose-ember text-sm">${sanitize(a.content || '')}</div>
     </article>`).join('');
@@ -3789,8 +3785,9 @@ function mountAnnouncementList(ctx, el, col, canPost, subtitle) {
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-new-ann]')) return openAnnouncementModal(ctx, null, col, subtitle);
     const ed = e.target.closest('[data-edit-ann]');
-    if (ed) return openAnnouncementModal(ctx, docs.find(d => d.id === ed.dataset.editAnn), col, subtitle);
+    if (ed) { const a = docs.find(d => d.id === ed.dataset.editAnn); return canEdit(a) ? openAnnouncementModal(ctx, a, col, subtitle) : toast('Only the author or an administrator can edit this.', 'error'); }
     const b = e.target.closest('[data-del-ann]'); if (!b) return;
+    if (!canEdit(docs.find(d => d.id === b.dataset.delAnn))) return toast('Only the author or an administrator can delete this.', 'error');
     if (!await confirmDialog({ title: 'Delete this announcement?', confirmLabel: 'Delete', danger: true })) return;
     try { await deleteDoc(doc(col, b.dataset.delAnn)); toast('Announcement deleted'); }
     catch (ex) { toast(friendlyError(ex), 'error'); }
@@ -3818,7 +3815,7 @@ function openAnnouncementModal(ctx, existing, col, subtitle = '') {
     withBusy(e.currentTarget.querySelector('[type=submit]'), 'Posting…', async () => {
       try {
         if (existing) await updateDoc(doc(col, existing.id), { title, content, updatedAt: serverTimestamp() });
-        else await addDoc(col, { title, content, authorUid: currentUser.uid, authorName: ctx.me.name || currentUser.email || 'Teacher', authorPhoto: currentUser.photoURL || null, createdAt: serverTimestamp() });
+        else await addDoc(col, { title, content, authorUid: currentUser.uid, authorName: ctx.me.name || currentUser.email || 'Teacher', authorRole: ctx.isAdmin ? 'admin' : 'staff', authorPhoto: currentUser.photoURL || null, createdAt: serverTimestamp() });
         m.close(); toast(existing ? 'Announcement updated' : 'Announcement posted');
       } catch (ex) { console.error(ex); showError(err, friendlyError(ex)); }
     });
@@ -4527,7 +4524,7 @@ function viewCourseAnnouncements(ctx, course) {
     `<div id="ann-list" class="max-w-3xl space-y-4">${skeletonRows(3, 'h-32')}</div>`, course));
   const subtitle = 'Students in this course will see it.';
   $('#new-ann-btn')?.addEventListener('click', () => openAnnouncementModal(ctx, null, col, subtitle));
-  mountAnnouncementList(ctx, $('#ann-list'), col, ctx.teacherMode, subtitle);
+  mountAnnouncementList(ctx, $('#ann-list'), col, ctx.teacherMode, subtitle, { ownerUid: course.ownerUid });
 }
 
 async function viewSyllabus(ctx, course) {
