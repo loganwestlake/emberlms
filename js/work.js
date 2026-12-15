@@ -669,12 +669,17 @@ document.addEventListener('click', e => {
 
 // ── Front office: late sign-in (records the tardy and sends a late pass to class) ──
 const findStudent = (kids, v) => { const q = String(v || '').trim().toLowerCase(); return kids.find(s => (s.studentNumber || '').toLowerCase() === q) || kids.find(s => displayNameOf(s).toLowerCase() === q) || null; };
-async function currentClass(ctx, s) {
+// A student's classes in period order, plus the one a late student should head to: the class
+// happening now, or (before school, passing time, lunch) the next one, or else their last class.
+async function lateClasses(ctx, s) {
   const settings = await (await import('./sis.js' + BUILD)).getSettings(ctx).catch(() => null);
-  const hm = nowHM(), period = (settings?.periods || []).find(p => p.start && p.end && p.start <= hm && hm <= p.end);
-  if (!period) return null;
-  const cs = await Promise.all((s.enrolledCourseIds || []).map(id => getDoc(dref(ctx, 'courses', id)).then(d => d.exists() ? { id: d.id, ...d.data() } : null).catch(() => null)));
-  return cs.find(c => c && c.periodId === period.id) || null;
+  const periods = settings?.periods || [], order = id => { const i = periods.findIndex(p => p.id === id); return i < 0 ? 99 : i; };
+  const cs = (await Promise.all((s.enrolledCourseIds || []).map(id => getDoc(dref(ctx, 'courses', id)).then(d => d.exists() ? { id: d.id, ...d.data() } : null).catch(() => null))))
+    .filter(Boolean).sort((a, b) => order(a.periodId) - order(b.periodId));
+  const per = c => periods.find(p => p.id === c.periodId), hm = nowHM();
+  const now = cs.find(c => { const p = per(c); return p?.start && p.end && p.start <= hm && hm <= p.end; });
+  const next = cs.find(c => { const p = per(c); return p?.start && p.start > hm; });
+  return { list: cs.map(c => ({ ...c, periodName: per(c)?.name || '' })), pick: (now || next || cs[cs.length - 1] || null)?.id || '', nowId: now?.id || '' };
 }
 async function lateSignIn(ctx, el, kids, t) {
   let recs = [];
@@ -684,7 +689,8 @@ async function lateSignIn(ctx, el, kids, t) {
       <div class="sm:col-span-2"><label class="label" for="lt-reason">Reason</label><select id="lt-reason" class="input" data-icon="clipboard-list">${['Overslept / traffic', 'Appointment (medical)', 'Appointment (dental)', 'Bus late', 'Illness', 'Family emergency', 'Court / legal', 'Weather', 'Other'].map(r => `<option>${r}</option>`).join('')}</select></div>
       <div><label class="label" for="lt-exc">Excused?</label><select id="lt-exc" class="input" data-icon="badge-check"><option>No</option><option>Yes</option></select></div>
       <button class="btn btn-primary">${ico('log-in', 'w-4 h-4')} Sign in</button>
-      <div class="sm:col-span-4"><label class="label" for="lt-by">Brought in by (optional)</label><input id="lt-by" class="input" placeholder="Parent / guardian name"></div>
+      <div class="sm:col-span-2"><label class="label" for="lt-by">Brought in by (optional)</label><input id="lt-by" class="input" placeholder="Parent / guardian name"></div>
+      <div class="sm:col-span-2"><label class="label" for="lt-cls">Class they’re going to</label><select id="lt-cls" class="input" data-icon="book-open" disabled><option value="">Pick a student first</option></select></div>
       <label class="check sm:col-span-2 self-center"><input type="checkbox" id="lt-pass" checked> <span>Send a late pass to their class</span></label>
     </form><p class="form-error hidden mt-2" id="lt-err"></p></section><section><h2 class="label">Late today</h2><div id="lt-list"></div></section>`;
   const draw = () => {
@@ -693,6 +699,18 @@ async function lateSignIn(ctx, el, kids, t) {
     refreshIcons();
   };
   unsubs.push(onSnapshot(query(col(ctx, 'frontOffice'), where('date', '==', today())), s => { recs = s.docs.map(d => ({ id: d.id, ...d.data() })); if (live(t)) draw(); }));
+  let classes = { list: [] }, forUid = '';
+  const loadClasses = async () => {
+    const st = findStudent(kids, $('#lt-stu').value), sel = $('#lt-cls');
+    if (!sel || (st?.uid || '') === forUid) return;
+    forUid = st?.uid || ''; classes = { list: [] };
+    if (!st) { sel.innerHTML = '<option value="">Pick a student first</option>'; sel.disabled = true; return; }
+    const got = await lateClasses(ctx, st);
+    if (forUid !== st.uid || !live(t)) return;
+    classes = got; sel.disabled = !got.list.length;
+    sel.innerHTML = got.list.length ? got.list.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === got.pick ? 'selected' : ''}>${escapeHtml([c.periodName, c.title || 'Class', c.ownerName].filter(Boolean).join(' · '))}${c.id === got.nowId ? ' (now)' : ''}</option>`).join('') : '<option value="">No classes on their schedule</option>';
+  };
+  $('#lt-stu').addEventListener('input', loadClasses); $('#lt-stu').addEventListener('change', loadClasses);
   $('#lt-form').addEventListener('submit', e => {
     e.preventDefault();
     const st = findStudent(kids, $('#lt-stu').value), err = $('#lt-err');
@@ -700,15 +718,17 @@ async function lateSignIn(ctx, el, kids, t) {
     globalThis.__ember.showError(err, '');
     withBusy(e.submitter || $('#lt-form [type=submit]') || $('#lt-form button'), 'Signing in…', async () => {
       try {
-        const tm = nowHM(), excused = $('#lt-exc').value, reason = $('#lt-reason').value, cls = await currentClass(ctx, st);
+        if (forUid !== st.uid) await loadClasses();
+        const tm = nowHM(), excused = $('#lt-exc').value, reason = $('#lt-reason').value, cls = classes.list.find(c => c.id === $('#lt-cls').value) || null;
+        if ($('#lt-pass').checked && !cls) throw new Error('This student has no classes on their schedule, so there is no class to send a late pass to. Uncheck “Send a late pass” to just sign them in.');
         let passId = '';
         if (cls) await setDoc(dref(ctx, 'attendance', `${today()}_${cls.id}_${st.uid}`), { date: today(), courseId: cls.id, courseTitle: cls.title || '', periodId: cls.periodId || null, studentUid: st.uid, studentName: displayNameOf(st), code: 'T', note: `Signed in late by the office at ${fmt12(tm)} · ${reason}${excused === 'Yes' ? ' (excused)' : ''}`, takenBy: ctx.me.uid, updatedAt: serverTimestamp() }, { merge: true });
         if (cls && $('#lt-pass').checked) passId = (await addDoc(col(ctx, 'passes'), { studentUid: st.uid, studentName: displayNameOf(st), date: today(), createdBy: ctx.me.uid, createdByName: ctx.me.name, createdByRole: 'staff', type: 'late', fromCourseId: '', fromTitle: 'Front office', fromTeacherUid: '', fromTeacherName: '', fromRoom: '', destId: 'late', destName: cls.title || 'Class', destKind: '', destTeacherUid: cls.ownerUid || '', destTeacherName: cls.ownerName || '', destRoom: cls.room || '', destOther: '', destCourseId: cls.id, destCourseTitle: cls.title || '', recordTardy: false, lateReason: reason, note: `${reason}${excused === 'Yes' ? ' · excused' : ''}`, minutes: 5, status: 'active', startAt: serverTimestamp(), approvedBy: ctx.me.uid, approvedByName: ctx.me.name, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })).id;
         await addDoc(col(ctx, 'frontOffice'), { kind: 'Late arrival', studentUid: st.uid, studentName: displayNameOf(st), grade: st.gradeLevel ?? '', date: today(), time: tm, schoolYear: schoolYear(), reason, excused, by: $('#lt-by').value.trim(), classTitle: cls?.title || '', passId, createdBy: ctx.me.uid, createdByName: ctx.me.name, createdAt: serverTimestamp(), log: [stamp(ctx, `Signed in late at ${fmt12(tm)}`)] });
         if (cls?.ownerUid && passId) notify(ctx, { to: [cls.ownerUid], kind: 'pass', title: `${displayNameOf(st)} is on the way (late)`, body: `${reason}${excused === 'Yes' ? ' · excused' : ''}`, link: `/${ctx.slug}/pass` }).catch(() => {});
-        $('#lt-stu').value = ''; $('#lt-by').value = ''; $('#lt-stu').focus();
-        toast(`${displayNameOf(st)} signed in at ${fmt12(tm)}${cls ? ` · tardy in ${cls.title}` : ''}`);
-      } catch (ex) { toast(friendlyError(ex), 'error'); }
+        $('#lt-stu').value = ''; $('#lt-by').value = ''; loadClasses(); $('#lt-stu').focus();
+        toast(`${displayNameOf(st)} signed in at ${fmt12(tm)}${cls ? ` · tardy in ${cls.title}` : ''}${passId ? ' · late pass sent' : ''}`);
+      } catch (ex) { globalThis.__ember.showError(err, ex?.code ? friendlyError(ex) : ex.message); }
     });
   });
   draw(); setTimeout(() => $('#lt-stu')?.focus(), 50);
@@ -782,6 +802,7 @@ async function findStudentView(ctx, el, kids, t) {
   const settings = await (await import('./sis.js' + BUILD)).getSettings(ctx).catch(() => null);
   const periods = settings?.periods || [];
   let q = '';
+  if (!live(t) || !el?.isConnected) return;
   el.innerHTML = `<div class="relative mb-5"><span class="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500">${ico('search', 'w-5 h-5')}</span><input id="fs-q" type="search" class="input !py-3.5 pl-12 text-lg" placeholder="Student name or ID…" autocomplete="off" aria-label="Find a student"></div><div id="fs-out"></div>`;
   const out = $('#fs-out');
   const list = () => kids.filter(s => q && `${displayNameOf(s)} ${s.studentNumber || ''} ${s.username || ''}`.toLowerCase().includes(q)).slice(0, 12);
