@@ -7,7 +7,7 @@
     const BASE_PATH = '/emberlms';
     const fullPath = window.location.pathname + window.location.search + window.location.hash;
     sessionStorage.setItem('ember_redirect_path', fullPath);
-    window.location.replace(BASE_PATH + '/index.html');
+    window.location.replace(window.location.pathname.startsWith(BASE_PATH + '/demo') ? BASE_PATH + '/demo/index.html' : BASE_PATH + '/index.html');
   </script>
 </head>
 <body style="background:#0A0A0A;"></body>

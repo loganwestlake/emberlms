@@ -20,9 +20,11 @@ import {
 const BUILD = new URL(import.meta.url).search;
 // Shown in Help. Comes from the ?v= build stamp in index.html, e.g. 20261121e → 2026.11.21e.
 const APP_VERSION = (() => { const v = new URLSearchParams(BUILD).get('v') || ''; const m = /^(\d{4})(\d{2})(\d{2})(\w*)$/.exec(v); return m ? `${m[1]}.${m[2]}.${m[3]}${m[4]}` : (v || 'dev'); })();
-const BASE_PATH = '/emberlms';
+// The demo site (demo/index.html) runs this same app under /emberlms/demo with an in-browser database.
+const BASE_PATH = globalThis.EMBER_BASE || '/emberlms';
+const IS_DEMO = !!globalThis.EMBER_DEMO;
 const APP_NAME = 'Ember LMS';
-const RESERVED = ['login', 'signup', 'picker', 'onboard', 'api', 'assets', 'district', 'kiosk'];
+const RESERVED = ['login', 'signup', 'picker', 'onboard', 'api', 'assets', 'district', 'kiosk', 'demo'];
 // Ember Pass kiosk devices sign in with their own kiosk-only login and can only ever see /kiosk.
 const isKioskUser = u => /@kiosk\.emberlms\.local$/i.test(u?.email || '');
 const GRADIENTS = ['grad-amber', 'grad-violet', 'grad-teal', 'grad-rose', 'grad-blue', 'grad-emerald'];
@@ -812,7 +814,7 @@ function viewLanding() {
       <nav class="lp-nav"><div class="lp-wrap flex items-center justify-between gap-3 h-16">
         ${logo()}
         <div class="hidden md:flex items-center gap-6 text-sm text-gray-400"><button data-lp-jump="lp-platform" class="hover:text-white">Platform</button><button data-lp-jump="lp-roles" class="hover:text-white">Who it’s for</button><button data-lp-jump="lp-trust" class="hover:text-white">Security</button></div>
-        <div class="flex items-center gap-2">${signedIn ? `<button data-goto-account class="btn btn-primary btn-sm">My account</button>` : `<a href="${buildUrl('/login')}" class="btn btn-ghost btn-sm">Sign in</a><a href="${buildUrl('/signup')}" class="btn btn-primary btn-sm hidden sm:inline-flex">Get started</a>`}</div>
+        <div class="flex items-center gap-2">${IS_DEMO ? '' : `<a href="/emberlms/demo/" class="btn btn-ghost btn-sm hidden sm:inline-flex">${ico('play', 'w-3.5 h-3.5')} Demo</a>`}${signedIn ? `<button data-goto-account class="btn btn-primary btn-sm">My account</button>` : `<a href="${buildUrl('/login')}" class="btn btn-ghost btn-sm">Sign in</a><a href="${buildUrl('/signup')}" class="btn btn-primary btn-sm hidden sm:inline-flex">Get started</a>`}</div>
       </div></nav>
 
       <header class="lp-wrap lp-hero">
@@ -820,7 +822,7 @@ function viewLanding() {
           <div class="lp-chip"><span class="w-1.5 h-1.5 rounded-full bg-[#F59E0B] animate-pulse"></span> LMS and student information system</div>
           <h1 class="lp-h1">Teaching,<br><span class="lp-h1-accent">refined.</span></h1>
           <p class="lp-lead">Ember covers classes and grades, attendance and scheduling, hall passes, the health office and Family Access. Each person in the building signs in to a dashboard for their own job.</p>
-          <div class="flex flex-col sm:flex-row gap-3">${cta}${cta2}</div>
+          <div class="flex flex-col sm:flex-row gap-3">${cta}${IS_DEMO ? '' : `<a href="/emberlms/demo/" class="btn btn-secondary btn-lg">${ico('play')} Try the live demo</a>`}</div>
           ${signedIn ? '' : `<div class="lp-roles"><span class="text-xs text-gray-500">Sign in as</span>${roles.map(([k, i, l]) => `<a href="${buildUrl(`/login?as=${k}`)}" class="lp-role">${ico(i, 'w-3.5 h-3.5')} ${l}</a>`).join('')}</div>`}
         </div>
         <div class="lp-hero-art">
@@ -858,7 +860,7 @@ function viewLanding() {
       <section class="lp-wrap lp-final">
         <h2 class="lp-h2 !text-5xl sm:!text-6xl">Light the <span class="lp-h1-accent">spark.</span></h2>
         <p class="lp-sub mx-auto">Bring your school onto Ember, or start a free classroom of your own.</p>
-        <div class="flex flex-col sm:flex-row gap-3 justify-center mt-8">${cta}${cta2}</div>
+        <div class="flex flex-col sm:flex-row gap-3 justify-center mt-8">${cta}${IS_DEMO ? cta2 : `<a href="/emberlms/demo/" class="btn btn-secondary btn-lg">${ico('play')} Try the live demo</a>`}</div>
       </section>
 
       <footer class="lp-foot"><div class="lp-wrap flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-600">${logo({ size: 'text-base' })}<div class="flex gap-5"><a href="${buildUrl('/login?as=staff')}" class="hover:text-white">Staff</a><a href="${buildUrl('/login?as=student')}" class="hover:text-white">Students</a><a href="${buildUrl('/login?as=parent')}" class="hover:text-white">Families</a><a href="${buildUrl('/login?as=district')}" class="hover:text-white">District</a><a href="${buildUrl('/kiosk')}" class="hover:text-white">Kiosk</a></div><div>© ${new Date().getFullYear()} ${APP_NAME}</div></div></footer>
@@ -5732,6 +5734,7 @@ document.addEventListener('click', async e => {
   const url = new URL(a.href, location.href);
   if (url.origin !== location.origin) return;
   if (BASE_PATH && url.pathname !== BASE_PATH && !url.pathname.startsWith(BASE_PATH + '/')) return;
+  if (!IS_DEMO && /^\/emberlms\/demo(\/|$)/.test(url.pathname)) return; // the demo is its own page
   e.preventDefault();
   if (url.pathname + url.search !== location.pathname + location.search) history.pushState(null, '', url.pathname + url.search);
   renderRoute();

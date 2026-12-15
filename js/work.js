@@ -377,6 +377,7 @@ async function counselingView(ctx, el, tab, t) {
   const credits = {}; hist.forEach(h => { if (!['F', 'NC', 'W'].includes(String(h.finalGrade || '').toUpperCase())) credits[h.studentUid] = (credits[h.studentUid] || 0) + (Number(h.credits) || 0); });
   const hs = kids.filter(s => Number(s.gradeLevel) >= 9).map(s => ({ ...s, earned: credits[s.uid] || 0, expected: (Number(s.gradeLevel) - 9) * 6 }));
   const behind = hs.filter(s => s.earned < s.expected);
+  if (!live(t)) return; // the person moved on while this loaded
   $('#cs-behind').textContent = behind.length;
   $('#wk-actions').innerHTML = `<button class="btn btn-primary" id="cs-new">${ico('plus', 'w-4 h-4')} Log a session</button>`;
   refreshIcons();
@@ -1012,6 +1013,7 @@ async function scheduler(ctx, el, t) {
         <div id="sc-list" class="sched-list"></div></aside>
       <section id="sc-main" class="min-w-0"></section></div>`;
   const drawList = () => {
+    if (!$('#sc-count')) return;
     const l = needList(), need = kids.filter(s => missing(s).length).length;
     $('#sc-count').textContent = `${need} need classes`;
     $('#sc-list').innerHTML = l.length ? l.map(s => { const m = missing(s); return `<button class="sched-item ${sel?.uid === s.uid ? 'is-sel' : ''}" data-sc="${s.uid}"><span class="flex-1 min-w-0"><span class="block text-sm text-white truncate">${escapeHtml(displayNameOf(s))}</span><span class="block text-[11px] text-gray-500">${escapeHtml(s.studentNumber || '')} · Gr ${escapeHtml(String(s.gradeLevel ?? '—'))}${programs(s).length ? ' · ' + escapeHtml(programs(s).join(', ')) : ''}</span></span>${m.length === periods.length ? badge('No classes', 'red') : m.length ? badge(`Missing ${m.map(p => p.name.replace(/period\s*/i, 'P')).join(', ')}`, 'amber') : badge('Full', 'green')}</button>`; }).join('')
