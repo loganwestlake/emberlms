@@ -204,6 +204,48 @@ window.EmberDemoSeed = function () {
   [['ATH-0001', 'Basketballs', 'Balls', 18, 6], ['ATH-0002', 'Soccer jerseys (set)', 'Uniforms', 2, 1]].forEach(([n, name, cat, q, low], k) => put(`${T}/inventory/ath${k}`, { number: n, name, category: cat, qty: q, lowAt: low, area: 'athletics', location: 'Equipment room', createdAt: ts(now - 30 * DAY), updatedAt: ts(now - 2 * DAY), log: [] }));
   put(`${T}/staffNotes/sn1`, { studentUid: 'stu_ava', studentName: ava.displayName, text: 'Great with technology. Volunteered to help set up the smart board.', tag: 'strength', by: 't_alvarez', byName: 'Maya Alvarez', createdAt: ts(now - 12 * DAY) });
 
+  // ── Chat: staff directory, school channels, a few chats ──
+  const st = Object.fromEntries(staff.map(x => [x.uid, x]));
+  staff.forEach((x, k) => put(`${T}/directory/${x.uid}`, { kind: 'staff', name: x.name, title: x.title || (x.role === 'admin' ? 'Administrator' : `${x.subject || ''} teacher`.trim()), photoURL: null, status: ['available', 'busy', 'available', 'away'][k % 4], statusMsg: x.uid === 'a_brooks' ? 'Walkthroughs 3rd period' : '' }));
+  const chatMsgs = (cid, list) => {
+    list.forEach(([uid, name, mins, body, extra], k) => put(`${T}/conversations/${cid}/messages/m${k}`, { senderUid: uid, senderName: name, body, createdAt: ts(now - mins * 60000), ...(extra || {}) }));
+    const [uid, name, mins, body] = list[list.length - 1];
+    return { lastMessage: body.replace(/\*\*|_/g, '').slice(0, 140), lastAt: ts(now - mins * 60000), lastSenderUid: uid, lastSenderName: name };
+  };
+  const g9 = students.filter(x => x.gradeLevel === '9');
+  put(`${T}/conversations/ch_general`, { kind: 'channel', title: 'General', postBy: 'all', createdAt: ts(now - 30 * DAY), ...chatMsgs('ch_general', [
+    ['a_brooks', 'Dana Brooks', 60 * 26, '**Welcome to Maplewood Chat!** This is the school-wide channel for staff and students. Be kind, keep it school-appropriate, and report anything that isn\'t.', { important: true }],
+    ['t_kim', 'Grace Kim', 60 * 5, 'Art club meets Thursday after school in Room 115. Bring a sketchbook 🎨'],
+    [g9[2]?.uid || 'stu_ava', g9[2]?.displayName || 'Ava Johnson', 60 * 4, 'Is the library open during lunch?'],
+    ['s_grant', 'Leo Grant', 60 * 4 - 7, 'Yes! Open all lunches this week. Graphing calculators are back in stock too.', { reactions: { like: [g9[2]?.uid || 'stu_ava', 't_kim'] } }],
+    ['s_ford', 'Chris Ford', 35, 'Basketball game vs Cedar Hills this Friday at 6:30 in the home gym. Come cheer! 🏀', { reactions: { heart: ['a_brooks', 'stu_ava'], like: ['t_haddad'] } }],
+  ]) });
+  put(`${T}/conversations/ch_staff`, { kind: 'channel', title: 'Staff lounge', postBy: 'all', createdAt: ts(now - 30 * DAY), ...chatMsgs('ch_staff', [
+    ['a_brooks', 'Dana Brooks', 60 * 20, 'Reminder: progress reports are due Friday. Grades lock at 4 PM.', { important: true }],
+    ['t_okafor', 'Sam Okafor', 60 * 19, 'Does anyone have a spare document camera? Mine just died.'],
+    ['s_tran', 'Ivy Tran', 60 * 19 - 12, 'I have two in the IT office. Stop by any time before 3.', { replyTo: { id: 'm1', name: 'Sam Okafor', text: 'Does anyone have a spare document camera? Mine just died.' }, reactions: { pray: ['t_okafor'] } }],
+    ['t_chen', 'Lee Chen', 50, 'Coffee and bagels in the lounge from the PTA ☕'],
+  ]) });
+  put(`${T}/conversations/ch_grade_9`, { kind: 'channel', title: 'Grade 9', grade: '9', postBy: 'all', createdAt: ts(now - 30 * DAY), ...chatMsgs('ch_grade_9', [
+    ['s_mendez', 'Carla Mendez', 60 * 30, 'Hi 9th graders! Course selection for next year opens Monday. My door is open if you have questions.'],
+    ['stu_ava', 'Ava Johnson', 60 * 3, 'Does anyone know if the English 9 essay is due Friday or Monday?'],
+    ['t_alvarez', 'Maya Alvarez', 60 * 3 - 10, 'Monday! I extended it over the weekend. Rubric is in the course **Files**.', { reactions: { heart: ['stu_ava'], like: [g9[1]?.uid || 'stu_ava'] } }],
+  ]) });
+  put(`${T}/conversations/dm_ava_alvarez`, { participants: ['t_alvarez', 'stu_ava'], names: { t_alvarez: 'Maya Alvarez', stu_ava: 'Ava Johnson' }, kind: 'dm', title: '', createdBy: 'stu_ava', createdAt: ts(now - 2 * DAY), readBy: ['stu_ava'], ...chatMsgs('dm_ava_alvarez', [
+    ['stu_ava', 'Ava Johnson', 60 * 30, 'Hi Ms. Alvarez, I was out yesterday. Can I get the reading?'],
+    ['t_alvarez', 'Maya Alvarez', 60 * 29, 'Of course! It\'s chapter 4 of _Of Mice and Men_. The questions are in Modules.'],
+    ['stu_ava', 'Ava Johnson', 20, 'Thank you! Could I come in at lunch for help on the essay?'],
+  ]) });
+  put(`${T}/conversations/grp_9team`, { participants: ['t_alvarez', 't_okafor', 't_chen', 's_mendez'], names: { t_alvarez: 'Maya Alvarez', t_okafor: 'Sam Okafor', t_chen: 'Lee Chen', s_mendez: 'Carla Mendez' }, kind: 'group', title: '9th grade team', createdBy: 't_okafor', createdAt: ts(now - 9 * DAY), readBy: ['t_okafor'], ...chatMsgs('grp_9team', [
+    ['t_okafor', 'Sam Okafor', 60 * 6, 'Team meeting moved to Wednesday 3:15 in Room 103.'],
+    ['s_mendez', 'Carla Mendez', 60 * 5, 'Can we add 10 minutes on students with 2+ D/Fs? I\'ll bring the list.', { reactions: { like: ['t_okafor', 't_chen'] } }],
+    ['t_okafor', 'Sam Okafor', 45, 'Agenda:\n- Grade check (Carla)\n- Field trip permission slips\n- Lunch duty swap'],
+  ]) });
+  put(`${T}/conversations/dm_brooks_alvarez`, { participants: ['a_brooks', 't_alvarez'], names: { a_brooks: 'Dana Brooks', t_alvarez: 'Maya Alvarez' }, kind: 'dm', title: '', createdBy: 'a_brooks', createdAt: ts(now - DAY), readBy: ['a_brooks', 't_alvarez'], ...chatMsgs('dm_brooks_alvarez', [
+    ['a_brooks', 'Dana Brooks', 60 * 22, 'Thanks for covering 4th period yesterday. Much appreciated!'],
+    ['t_alvarez', 'Maya Alvarez', 60 * 21, 'Happy to help 😊'],
+  ]) });
+
   // ── Cedar Ridge (second school, small) ──
   put('tenants/cedar/users/a_ortiz', { userId: 'a_ortiz', role: 'admin', email: 'luis.ortiz@cedar.emberlms.local', username: 'luis.ortiz', displayName: 'Luis Ortiz', title: 'Principal', category: 'admin' });
   for (let n = 0; n < 10; n++) put(`tenants/cedar/students/c${n}`, { username: `cedar${n}`, displayName: `${FIRST[(n + 5) % 24]} ${LAST[(n + 11) % 24]}`, status: 'approved', gradeLevel: String(6 + (n % 3)), studentNumber: `${sy + 6 - (n % 3)}-${pad(n + 1).padStart(4, '0')}`, enrolledCourseIds: [], createdAt: ts(now - 80 * DAY) });

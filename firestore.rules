@@ -564,22 +564,74 @@ service cloud.firestore {
     }
 
     // ── Inbox, Commons, problem reports (per tenant) ────────────────────
+    // ── Chat (Inbox) ─────────────────────────────────────────────────────
+    // Direct and group chats list their participants. Staff can start a chat with anyone at the
+    // school; students and families can only start a one-to-one chat with a staff member.
+    // Channels (ids start with ch_) have no participant list: everyone in the school (staff +
+    // students) is in ch_general, staff in ch_staff, and each grade's students + staff in ch_grade_<n>.
+    function isChan(conv) { return conv.matches('ch_.*'); }
+    function inChannel(t, conv) {
+      return (conv == 'ch_staff' && canManage(t))
+        || (conv == 'ch_general' && (canManage(t) || isStudent(t)))
+        || (conv.matches('ch_grade_.+') && (canManage(t) || (isStudent(t) && conv == 'ch_grade_' + string(studentDoc(t).data.get('gradeLevel', '')))));
+    }
+    function convDoc(t, conv) { return get(/databases/$(database)/documents/tenants/$(t)/conversations/$(conv)).data; }
+    function inConv(t, conv) { return isChan(conv) ? inChannel(t, conv) : (signedIn() && me() in convDoc(t, conv).participants); }
+    function canPost(t, conv) {
+      return !isChan(conv) || canManage(t)
+        || !exists(/databases/$(database)/documents/tenants/$(t)/conversations/$(conv))
+        || convDoc(t, conv).get('postBy', 'all') == 'all';
+    }
     match /tenants/{t}/conversations/{conv} {
-      allow read: if signedIn() && me() in resource.data.participants;
-      allow create: if (isStaff(t) || isStudent(t) || isGuardian(t))
-        && me() in request.resource.data.participants && request.resource.data.lastSenderUid == me()
-        && request.resource.data.participants.size() <= 200;
-      // participants can post (lastMessage/readBy) but never change who is in the conversation
-      allow update: if signedIn() && me() in resource.data.participants
-        && request.resource.data.participants == resource.data.participants;
+      allow read: if (isChan(conv) && inChannel(t, conv)) || (!isChan(conv) && signedIn() && me() in resource.data.participants);
+      allow create: if (isChan(conv) && inChannel(t, conv) && request.resource.data.kind == 'channel'
+            && (isAdmin(t) || request.resource.data.get('postBy', 'all') == 'all'))
+        || (!isChan(conv) && me() in request.resource.data.participants && request.resource.data.lastSenderUid == me()
+            && request.resource.data.participants.size() <= 200
+            && (isStaff(t)
+                || ((isStudent(t) || isGuardian(t)) && request.resource.data.participants.size() == 2
+                    && request.resource.data.participants[0] == me()
+                    && exists(/databases/$(database)/documents/tenants/$(t)/users/$(request.resource.data.participants[1])))));
+      // Channels: members only touch the "last message" preview; admins also set who can post.
+      allow update: if (isChan(conv) && inChannel(t, conv)
+            && (isAdmin(t) || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage', 'lastAt', 'lastSenderUid', 'lastSenderName', 'lastImportant'])))
+        // Chats: participants post and mark read. Staff can rename a group and add people; anyone can leave.
+        || (!isChan(conv) && signedIn() && me() in resource.data.participants
+            && (request.resource.data.participants == resource.data.participants
+                || (isStaff(t) && me() in request.resource.data.participants && request.resource.data.participants.size() <= 200
+                    && request.resource.data.participants.toSet().hasAll(resource.data.participants.toSet()))
+                || (request.resource.data.participants.toSet() == resource.data.participants.toSet().difference([me()].toSet())
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participants', 'names', 'readBy']))));
       allow delete: if false;
 
       match /messages/{m} {
-        allow read: if signedIn() && me() in get(/databases/$(database)/documents/tenants/$(t)/conversations/$(conv)).data.participants;
-        allow create: if signedIn() && request.resource.data.senderUid == me()
-          && me() in get(/databases/$(database)/documents/tenants/$(t)/conversations/$(conv)).data.participants;
-        allow update, delete: if false;
+        allow read: if inConv(t, conv);
+        allow create: if inConv(t, conv) && canPost(t, conv) && request.resource.data.senderUid == me()
+          && request.resource.data.get('deleted', false) == false && request.resource.data.get('reactions', {}).size() == 0;
+        // The sender edits or deletes their own message; everyone in the chat can react;
+        // staff can remove a message in a channel, admins anywhere (soft delete keeps the record).
+        allow update: if inConv(t, conv) && (
+          (resource.data.senderUid == me() && request.resource.data.senderUid == me()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'editedAt', 'deleted', 'deletedBy', 'files', 'important']))
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+          || ((isAdmin(t) || (isChan(conv) && canManage(t)))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'deletedBy', 'body', 'files'])
+            && request.resource.data.deleted == true));
+        allow delete: if false;
       }
+    }
+    // Each person's own chat settings: pinned, muted, hidden chats and what they've read in channels.
+    match /tenants/{t}/chatPrefs/{uid} { allow read, write: if signedIn() && me() == uid && isMember(t); }
+    // Staff directory so students and families can find staff to message (staff keep their own entry).
+    match /tenants/{t}/directory/{uid} {
+      allow read: if canManage(t) || (isMember(t) && resource.data.kind == 'staff');
+      allow write: if isAdmin(t) || (isStaff(t) && me() == uid && request.resource.data.kind == 'staff');
+    }
+    // Reported messages go to administrators.
+    match /tenants/{t}/chatReports/{x} {
+      allow create: if isMember(t) && request.resource.data.reporterUid == me() && inConv(t, request.resource.data.convId);
+      allow read, update: if isAdmin(t);
+      allow delete: if false;
     }
     match /tenants/{t}/commons/{x} {
       allow read: if isStaff(t);
