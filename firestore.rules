@@ -583,7 +583,8 @@ service cloud.firestore {
         || convDoc(t, conv).get('postBy', 'all') == 'all';
     }
     match /tenants/{t}/conversations/{conv} {
-      allow read: if (isChan(conv) && inChannel(t, conv)) || (!isChan(conv) && signedIn() && me() in resource.data.participants);
+      // Membership comes first so "list my chats" (participants array-contains me) can be proven for the whole query.
+      allow read: if (signedIn() && me() in resource.data.participants) || (isChan(conv) && inChannel(t, conv));
       allow create: if (isChan(conv) && inChannel(t, conv) && request.resource.data.kind == 'channel'
             && (isAdmin(t) || request.resource.data.get('postBy', 'all') == 'all'))
         || (!isChan(conv) && me() in request.resource.data.participants && request.resource.data.lastSenderUid == me()
