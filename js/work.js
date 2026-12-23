@@ -8,7 +8,7 @@ const {
   db, $, $$, ico, refreshIcons, escapeHtml, plural, displayNameOf, tsMillis, toDateInput, render, setTitle, iconTile, badge, avatar,
   skeletonRows, emptyState, errorBox, toast, withBusy, confirmDialog, openModal, modalHeader, modalBody, modalFooter, buildUrl, navigate, live, unsubs,
   pageHeader, tenantPage, routeTokenNow, friendlyError, notify, guardianUidsOf, workAreas, ownAreas, WORK_AREAS
-, refName } = globalThis.__ember;
+, refName, SAFETY_STATES } = globalThis.__ember;
 const BUILD = new URL(import.meta.url).search;
 const forms = () => import('./staff.js' + BUILD);
 
@@ -17,6 +17,7 @@ export const AREAS = {
   clinic: { label: 'Health Office', icon: 'heart-pulse', tone: 'red', who: 'Nurse' },
   counseling: { label: 'Counseling & SPED', icon: 'heart-handshake', tone: 'blue', who: 'Counselor' },
   office: { label: 'Front Office', icon: 'building-2', tone: 'teal', who: 'Registrar' },
+  security: { label: 'Security & SRO', icon: 'shield', tone: 'blue', who: 'Security' },
   food: { label: 'Food Service', icon: 'utensils', tone: 'amber', who: 'Food service' },
   transport: { label: 'Transportation', icon: 'bus', tone: 'amber', who: 'Transportation' },
   library: { label: 'Library & Devices', icon: 'library', tone: 'violet', who: 'Library' },
@@ -87,10 +88,10 @@ async function logbook(ctx, el, cfg) {
     refreshIcons();
   };
   const edit = (r = null) => {
-    const data = r ? { ...r, students: r.studentUid ? [{ uid: r.studentUid, name: r.studentName, grade: r.grade ?? '' }] : [] } : { date: today(), time: nowHM(), ...(cfg.defaults ? cfg.defaults() : {}) };
+    const data = r ? { ...r, students: cfg.multi && r.studentUids?.length ? r.studentUids.map((u, i) => ({ uid: u, name: r.studentNames?.[i] || '', grade: gradeOf(kids, u) })) : r.studentUid ? [{ uid: r.studentUid, name: r.studentName, grade: r.grade ?? '' }] : [] } : { date: today(), time: nowHM(), ...(cfg.defaults ? cfg.defaults() : {}) };
     F.formModal({ title: r ? `Edit · ${cfg.title}` : cfg.addLabel || `Add · ${cfg.title}`, icon: cfg.icon, env: { students: kids }, form: { sections: [{ fields: fieldsFor() }] }, data, submit: r ? 'Save' : 'Add', onSubmit: async d => {
       const st = (d.students || [])[0];
-      const rec = { ...d, ...(st ? { studentUid: st.uid, studentName: st.name, grade: gradeOf(kids, st.uid) } : {}), schoolYear: schoolYear(d.date || today()), updatedAt: serverTimestamp() };
+      const rec = { ...d, ...(st ? { studentUid: st.uid, studentName: st.name, grade: gradeOf(kids, st.uid) } : {}), ...(cfg.multi ? { studentUids: (d.students || []).map(x => x.uid), studentNames: (d.students || []).map(x => x.name) } : {}), schoolYear: schoolYear(d.date || today()), updatedAt: serverTimestamp() };
       delete rec.students;
       if (r) await updateDoc(dref(ctx, cfg.name, r.id), { ...rec, log: arrayUnion(stamp(ctx, 'Edited')) });
       else { const ref = await addDoc(col(ctx, cfg.name), { ...rec, createdBy: ctx.me.uid, createdByName: ctx.me.name, createdAt: serverTimestamp(), log: [stamp(ctx, 'Created')] }); cfg.afterAdd?.({ id: ref.id, ...rec }); }
@@ -184,8 +185,234 @@ export async function viewWork(ctx, area, tab) {
     ${pageHeader({ eyebrow: `${escapeHtml(ctx.tenant.name)} · ${schoolYear()}`, title: A.label, subtitle: new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), actions: `<div id="wk-actions" class="flex flex-wrap gap-2"></div>` })}
     <div class="max-w-6xl" id="wk">${skeletonRows(4, 'h-24')}</div>`));
   const el = $('#wk');
-  try { await ({ clinic: clinicView, counseling: counselingView, office: officeView, food: foodView, transport: transportView, library: libraryView, athletics: athleticsView, it: itView })[area](ctx, el, tab, t); }
+  try { await ({ clinic: clinicView, counseling: counselingView, office: officeView, security: securityView, food: foodView, transport: transportView, library: libraryView, athletics: athleticsView, it: itView })[area](ctx, el, tab, t); }
   catch (e) { console.error(e); if (live(t)) { el.innerHTML = errorBox(e); refreshIcons(); } }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SECURITY & SRO
+// ═══════════════════════════════════════════════════════════════
+const SEC_TYPES = ['Fight', 'Assault', 'Threat', 'Weapon', 'Drugs / alcohol / vape', 'Vandalism', 'Theft', 'Trespass', 'Unauthorized person', 'Suspicious activity', 'Bullying / harassment', 'Medical assist', 'Traffic / parking', 'Lost & found', 'Building status change', 'Other'];
+const SEC_PLACES = ['Classroom', 'Hallway', 'Restroom', 'Cafeteria', 'Gym', 'Library', 'Front office', 'Parking lot', 'Bus loop', 'Athletic field', 'Perimeter', 'Off campus / bus stop', 'Other'];
+const SEC_ACTIONS = ['Separated students', 'Search (administrator present)', 'Item confiscated', 'Parent / guardian contacted', 'Administrator notified', 'Discipline referral written', 'Law enforcement report filed', 'Arrest', 'EMS / 911 called', 'Camera footage saved', 'Trespass warning issued'];
+const DRILLS = ['Fire', 'Lockdown', 'Shelter / severe weather', 'Evacuation', 'Reunification', 'Bus evacuation'];
+const PATROL = [['door-closed', 'Doors & entrances'], ['car', 'Parking lot'], ['bath', 'Restrooms'], ['footprints', 'Hallways'], ['fence', 'Perimeter'], ['cctv', 'Cameras'], ['bus', 'Bus loop'], ['utensils', 'Cafeteria'], ['trophy', 'Gym & fields']];
+const VISIT_WHY = ['Parent / guardian visit', 'Meeting', 'Volunteer', 'Vendor / contractor', 'Delivery', 'Picking up a student', 'Law enforcement', 'Interview / tour', 'Other'];
+const sameName = (a, b) => { const n = x => String(x || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim(); const x = n(a), y = n(b); return !!x && !!y && (x === y || (x.split(' ').length > 1 && y.split(' ').length > 1 && x.split(' ')[0] === y.split(' ')[0] && x.split(' ').pop() === y.split(' ').pop())); };
+const studentsCell = r => (r.studentUids?.length ? r.studentUids.map((u, i) => refName('student', u, r.studentNames?.[i] || 'Student')).join(', ') : r.studentUid ? refName('student', r.studentUid, r.studentName) : escapeHtml(r.others || '—'));
+
+async function securityView(ctx, el, tab, t) {
+  tab = tab || 'now';
+  const tabs = [['now', 'Right now', 'radar'], ['incidents', 'Incidents', 'shield-alert'], ['visitors', 'Visitors', 'id-card'], ['trespass', 'No-entry list', 'ban'], ['drills', 'Drills', 'siren'], ['patrol', 'Patrol log', 'footprints'], ['threats', 'Threat assessment', 'file-warning']];
+  el.innerHTML = `<div id="sec-status" class="mb-6"></div>${subTabs(ctx, 'security', tabs, tab)}<div id="sec-body"></div>`;
+  statusCard(ctx, $('#sec-status'), t);
+  const body = $('#sec-body');
+  if (tab === 'incidents') return logbook(ctx, body, { name: 'securityLog', title: 'Security incidents', icon: 'shield-alert', tone: 'red', addLabel: 'Report an incident', multi: true, from: toDateInput(new Date(Date.now() - 60 * 86400000)),
+    hint: 'Visible to security staff and administrators. Add every student involved.',
+    fields: () => [{ id: 'date', type: 'date', label: 'Date', required: true }, { id: 'time', type: 'time', label: 'Time', required: true },
+      { id: 'type', type: 'select', label: 'Type', required: true, options: SEC_TYPES }, { id: 'location', type: 'select', label: 'Location', required: true, options: SEC_PLACES },
+      { id: 'students', type: 'students', label: 'Students involved', span: 'sm:col-span-2' }, { id: 'others', type: 'text', label: 'Others involved (not students)', span: 'sm:col-span-2', placeholder: 'Names or descriptions of adults, visitors…' },
+      { id: 'description', type: 'textarea', label: 'What happened', rows: 4, required: true, span: 'sm:col-span-2' },
+      { id: 'actions', type: 'checks', label: 'Actions taken', options: SEC_ACTIONS, span: 'sm:col-span-2' },
+      { id: 'severity', type: 'chips', label: 'Severity', required: true, options: ['Low', 'Medium', 'High'] }, { id: 'status', type: 'chips', label: 'Status', required: true, options: ['Open', 'Closed'] },
+      { id: 'caseNumber', type: 'text', label: 'Law enforcement case #' }, { id: 'followUp', type: 'textarea', label: 'Follow-up', rows: 2, span: 'sm:col-span-2' }],
+    defaults: () => ({ severity: 'Low', status: 'Open' }), detailTitle: r => `${r.type || 'Incident'} · ${r.location || ''}`,
+    cols: [['Date', r => fmtDate(r.date)], ['Time', r => fmt12(r.time)], ['Type', r => `<span class="text-white">${escapeHtml(r.type || '')}</span>`], ['Location', r => escapeHtml(r.location || '')], ['Students', studentsCell],
+      ['Severity', r => badge(escapeHtml(r.severity || ''), r.severity === 'High' ? 'red' : r.severity === 'Medium' ? 'amber' : 'muted')], ['Status', r => badge(escapeHtml(r.status || ''), r.status === 'Open' ? 'amber' : 'green')], ['Case #', r => escapeHtml(r.caseNumber || '')]] });
+  if (tab === 'visitors') return visitorsTab(ctx, body, t);
+  if (tab === 'trespass') return logbook(ctx, body, { name: 'trespass', title: 'No-entry list', icon: 'ban', tone: 'red', addLabel: 'Add a person', students: false, from: '2000-01-01',
+    hint: 'People who may not come on campus. Visitor sign-in checks every name against this list.',
+    fields: () => [{ id: 'name', type: 'text', label: 'Full name', required: true }, { id: 'aliases', type: 'text', label: 'Other names / nicknames' },
+      { id: 'describe', type: 'textarea', label: 'Description (height, hair, vehicle…)', rows: 2, span: 'sm:col-span-2' }, { id: 'reason', type: 'textarea', label: 'Reason', rows: 2, required: true, span: 'sm:col-span-2' },
+      { id: 'date', type: 'date', label: 'Issued on', required: true }, { id: 'expires', type: 'date', label: 'Expires (blank = no end date)' },
+      { id: 'caseNumber', type: 'text', label: 'Trespass / case #' }, { id: 'issuedBy', type: 'text', label: 'Issued by' }, { id: 'ifSeen', type: 'textarea', label: 'If seen on campus', rows: 2, span: 'sm:col-span-2', placeholder: 'e.g. Do not approach. Call the SRO and front office.' }],
+    defaults: () => ({ issuedBy: ctx.me.name, ifSeen: 'Do not approach. Call the SRO and the front office.' }), detailTitle: r => r.name || 'No-entry',
+    cols: [['Name', r => `<span class="text-white">${escapeHtml(r.name || '')}</span>${r.aliases ? `<div class="text-[11px] text-gray-500">aka ${escapeHtml(r.aliases)}</div>` : ''}`], ['Reason', r => escapeHtml((r.reason || '').slice(0, 80))], ['Issued', r => fmtDate(r.date)],
+      ['Expires', r => r.expires ? fmtDate(r.expires) : 'No end date'], ['Status', r => r.expires && r.expires < today() ? badge('Expired', 'muted') : badge('Active', 'red')], ['Case #', r => escapeHtml(r.caseNumber || '')]] });
+  if (tab === 'drills') { body.innerHTML = `<div id="dr-sum" class="mb-6"></div><div id="dr-log"></div>`; drillSummary(ctx, $('#dr-sum'));
+    return logbook(ctx, $('#dr-log'), { name: 'drills', title: 'Drill log', icon: 'siren', tone: 'amber', addLabel: 'Log a drill', students: false, from: toDateInput(new Date(Date.now() - 365 * 86400000)),
+      fields: () => [{ id: 'type', type: 'select', label: 'Drill', required: true, options: DRILLS }, { id: 'date', type: 'date', label: 'Date', required: true }, { id: 'time', type: 'time', label: 'Start time', required: true },
+        { id: 'minutes', type: 'number', label: 'Length (minutes)' }, { id: 'clearMinutes', type: 'number', label: 'Time to clear / secure (minutes)' }, { id: 'announced', type: 'yesno', label: 'Announced ahead of time?' },
+        { id: 'participants', type: 'number', label: 'People in the building' }, { id: 'observers', type: 'text', label: 'Observers (fire marshal, district…)' },
+        { id: 'issues', type: 'textarea', label: 'What went wrong / to fix', rows: 2, span: 'sm:col-span-2' }, { id: 'notes', type: 'textarea', label: 'Notes', rows: 2, span: 'sm:col-span-2' }],
+      defaults: () => ({ type: 'Fire', announced: 'No' }), detailTitle: r => `${r.type} drill`,
+      cols: [['Date', r => fmtDate(r.date)], ['Time', r => fmt12(r.time)], ['Drill', r => `<span class="text-white">${escapeHtml(r.type || '')}</span>`], ['Length', r => r.minutes ? `${escapeHtml(String(r.minutes))} min` : ''], ['Cleared in', r => r.clearMinutes ? `${escapeHtml(String(r.clearMinutes))} min` : ''], ['Issues', r => r.issues ? badge('Yes', 'amber') : badge('None', 'green')]],
+      afterAdd: () => drillSummary(ctx, $('#dr-sum')) }); }
+  if (tab === 'patrol') {
+    body.innerHTML = `<section class="card p-5 mb-6"><div class="flex items-center gap-3 mb-4">${iconTile('footprints', 'blue')}<div><h2 class="text-white font-medium">Quick check</h2><p class="text-xs text-gray-500">Tap an area when it checks out. Found a problem? Use <b>Log a check</b> below to add details.</p></div></div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">${PATROL.map(([i, l]) => `<button class="card card-hover p-3 flex items-center gap-2 text-sm text-gray-200" data-patrol="${escapeHtml(l)}">${ico(i, 'w-4 h-4 text-[#93c5fd]')} ${escapeHtml(l)}</button>`).join('')}</div></section><div id="pt-log"></div>`;
+    refreshIcons();
+    body.addEventListener('click', async e => { const b = e.target.closest('[data-patrol]'); if (!b) return;
+      try { await addDoc(col(ctx, 'patrolLog'), { area: b.dataset.patrol, result: 'OK', date: today(), time: nowHM(), schoolYear: schoolYear(), createdBy: ctx.me.uid, createdByName: ctx.me.name, createdAt: serverTimestamp(), log: [stamp(ctx, 'Checked')] }); toast(`${b.dataset.patrol}: checked`); } catch (ex) { toast(friendlyError(ex), 'error'); } });
+    return logbook(ctx, $('#pt-log'), { name: 'patrolLog', title: 'Patrol log', icon: 'footprints', tone: 'blue', addLabel: 'Log a check', students: false, from: toDateInput(new Date(Date.now() - 7 * 86400000)),
+      fields: () => [{ id: 'area', type: 'select', label: 'Area', required: true, options: [...PATROL.map(p => p[1]), 'Other'] }, { id: 'result', type: 'chips', label: 'Result', required: true, options: ['OK', 'Issue found'] },
+        { id: 'date', type: 'date', label: 'Date', required: true }, { id: 'time', type: 'time', label: 'Time', required: true }, { id: 'notes', type: 'textarea', label: 'Notes', rows: 2, span: 'sm:col-span-2' }],
+      defaults: () => ({ result: 'Issue found' }), detailTitle: r => `${r.area} check`,
+      cols: [['Date', r => fmtDate(r.date)], ['Time', r => fmt12(r.time)], ['Area', r => `<span class="text-white">${escapeHtml(r.area || '')}</span>`], ['Result', r => badge(escapeHtml(r.result || ''), r.result === 'OK' ? 'green' : 'amber')], ['Notes', r => escapeHtml((r.notes || '').slice(0, 80))], ['By', r => refName('staff', r.createdBy, r.createdByName)]] });
+  }
+  if (tab === 'threats') return logbook(ctx, body, { name: 'threatAssessments', title: 'Threat assessment', icon: 'file-warning', tone: 'red', addLabel: 'Open a case', from: '2000-01-01',
+    hint: 'Confidential: security, administrators and counseling staff only. Reviews due within 7 days are flagged.',
+    fields: () => [{ id: 'students', type: 'students', label: 'Student', required: true }, { id: 'date', type: 'date', label: 'Reported on', required: true },
+      { id: 'reportedBy', type: 'text', label: 'Reported by' }, { id: 'source', type: 'select', label: 'How it came in', options: ['Staff', 'Student', 'Parent', 'Anonymous tip line', 'Social media', 'Law enforcement', 'Other'] },
+      { id: 'concern', type: 'textarea', label: 'Concern', rows: 3, required: true, span: 'sm:col-span-2' },
+      { id: 'level', type: 'chips', label: 'Level', required: true, options: ['Low', 'Moderate', 'High', 'Imminent'] }, { id: 'status', type: 'chips', label: 'Status', required: true, options: ['Open', 'Monitoring', 'Closed'] },
+      { id: 'team', type: 'checks', label: 'Team', options: ['Administrator', 'Counselor', 'SRO / law enforcement', 'School psychologist', 'Teacher', 'Parent / guardian'], span: 'sm:col-span-2' },
+      { id: 'actions', type: 'checks', label: 'Steps taken', options: ['Interviewed student', 'Parent / guardian contacted', 'Search (administrator present)', 'Safety plan written', 'Mental health referral', 'Law enforcement notified', 'Discipline referral', 'Supervision increased', 'Potential targets notified'], span: 'sm:col-span-2' },
+      { id: 'plan', type: 'textarea', label: 'Safety / support plan', rows: 3, span: 'sm:col-span-2' }, { id: 'review', type: 'date', label: 'Next review' }],
+    defaults: () => ({ level: 'Low', status: 'Open', review: toDateInput(new Date(Date.now() + 14 * 86400000)) }), detailTitle: r => `${r.studentName} · threat assessment`,
+    cols: [['Opened', r => fmtDate(r.date)], ['Student', r => `<span class="text-white">${refName('student', r.studentUid, r.studentName)}</span>`], ['Level', r => badge(escapeHtml(r.level || ''), /High|Imminent/.test(r.level || '') ? 'red' : r.level === 'Moderate' ? 'amber' : 'muted')],
+      ['Status', r => badge(escapeHtml(r.status || ''), r.status === 'Closed' ? 'green' : r.status === 'Monitoring' ? 'blue' : 'amber')], ['Next review', r => { const d = daysUntil(r.review); return r.status === 'Closed' || !r.review ? fmtDate(r.review) : `<span class="${d <= 7 ? 'text-[#fcd34d]' : ''}">${fmtDate(r.review)}</span>`; }]] });
+  return securityNow(ctx, body, t);
+}
+
+// The building status card (shown on every Security tab).
+function statusCard(ctx, el, t) {
+  const S = SAFETY_STATES;
+  let cur = null;
+  const draw = () => {
+    if (!el.isConnected) return;
+    const st = cur && S[cur.status];
+    el.innerHTML = `<section class="card p-5 sec-status ${st ? 'is-alert' : ''}" style="${st ? `--safety:${st.tone}` : ''}"><div class="flex flex-wrap items-center gap-4">
+      <div class="flex items-center gap-3 flex-1 min-w-[220px]">${st ? `<span class="sec-status-ico">${ico(st.icon, 'w-6 h-6')}</span>` : iconTile('shield-check', 'green')}<div><div class="text-xs uppercase tracking-widest text-gray-500">Building status</div>
+        <div class="text-white text-xl font-semibold">${st ? `${cur.drill ? 'Drill · ' : ''}${escapeHtml(st.label)}` : 'Normal'}</div><div class="text-xs text-gray-400">${st ? `${escapeHtml(cur.message || st.staff)} · set by ${escapeHtml(cur.setByName || '')} ${fmtStamp(cur.setAt)}` : 'No hold, secure, lockdown, evacuation or shelter in effect.'}</div></div></div>
+      <div class="flex flex-wrap gap-2">${st ? `<button class="btn btn-primary" data-sec-clear>${ico('circle-check', 'w-4 h-4')} All clear</button>` : ''}${Object.entries(S).filter(([k]) => k !== cur?.status).map(([k, v]) => `<button class="btn btn-secondary btn-sm sec-state" data-sec-set="${k}" style="--safety:${v.tone}">${ico(v.icon, 'w-3.5 h-3.5')} ${v.label}</button>`).join('')}</div></div></section>`;
+    refreshIcons();
+  };
+  unsubs.push(onSnapshot(dref(ctx, 'sis', 'safety'), s => { cur = s.exists() && s.data().status && S[s.data().status] ? s.data() : null; if (live(t)) draw(); }, () => draw()));
+  el.addEventListener('click', async e => {
+    const set = e.target.closest('[data-sec-set]')?.dataset.secSet, clear = e.target.closest('[data-sec-clear]');
+    if (set) {
+      const v = S[set];
+      const m = openModal({ size: 'md', html: modalHeader({ title: `Call a ${v.label.toLowerCase()}?`, subtitle: 'Everyone signed in sees a banner right away, and all hall passes pause.', icon: v.icon, tone: 'red' }) + `<form novalidate>${modalBody(`
+        <label class="check mb-4"><input type="checkbox" id="ss-drill" checked> <span><b class="text-white">This is a drill</b> <span class="text-gray-500">(the banner says DRILL)</span></span></label>
+        <label class="label" for="ss-msg">Message for staff (optional)</label><input id="ss-msg" class="input" maxlength="200" placeholder="${escapeHtml(v.staff)}">
+        <p class="hint mt-2">Students see: “${escapeHtml(v.student)}”</p>`)}${modalFooter(`<button type="button" data-close class="btn btn-secondary flex-1">Cancel</button><button class="btn btn-danger flex-1">${ico(v.icon, 'w-4 h-4')} Call ${escapeHtml(v.label)}</button>`)}</form>` });
+      m.$('form').addEventListener('submit', ev => { ev.preventDefault(); withBusy(ev.submitter, 'Sending…', async () => {
+        const drill = m.$('#ss-drill').checked, message = m.$('#ss-msg').value.trim();
+        try {
+          await setDoc(dref(ctx, 'sis', 'safety'), { status: set, drill, message, setBy: ctx.me.uid, setByName: ctx.me.name, setAt: serverTimestamp() });
+          addDoc(col(ctx, 'securityLog'), { type: 'Building status change', location: 'Whole building', date: today(), time: nowHM(), description: `${drill ? 'Drill: ' : ''}${v.label} called${message ? ` · ${message}` : ''}`, severity: drill ? 'Low' : 'High', status: 'Open', schoolYear: schoolYear(), createdBy: ctx.me.uid, createdByName: ctx.me.name, createdAt: serverTimestamp(), log: [stamp(ctx, `${v.label} called`)] }).catch(() => {});
+          getDocs(col(ctx, 'users')).then(s => notify(ctx, { to: s.docs.map(d => d.id), kind: 'system', title: `${drill ? 'DRILL: ' : ''}${v.label.toUpperCase()}`, body: message || v.staff, link: `/${ctx.slug}` })).catch(() => {});
+          m.close(); toast(`${v.label} called`, 'info');
+        } catch (ex) { toast(friendlyError(ex), 'error'); }
+      }); });
+    }
+    if (clear && cur) {
+      if (!await confirmDialog({ title: 'Give the all clear?', message: 'The banner goes away for everyone and hall passes resume.', confirmLabel: 'All clear' })) return;
+      try {
+        const was = S[cur.status]?.label || cur.status;
+        await setDoc(dref(ctx, 'sis', 'safety'), { status: 'normal', drill: false, message: '', setBy: ctx.me.uid, setByName: ctx.me.name, setAt: serverTimestamp(), lastStatus: cur.status, lastSetAt: cur.setAt || null });
+        addDoc(col(ctx, 'securityLog'), { type: 'Building status change', location: 'Whole building', date: today(), time: nowHM(), description: `All clear after ${cur.drill ? 'drill ' : ''}${was}`, severity: 'Low', status: 'Closed', schoolYear: schoolYear(), createdBy: ctx.me.uid, createdByName: ctx.me.name, createdAt: serverTimestamp(), log: [stamp(ctx, 'All clear')] }).catch(() => {});
+        getDocs(col(ctx, 'users')).then(s => notify(ctx, { to: s.docs.map(d => d.id), kind: 'system', title: `All clear: ${was} is over`, body: `Cleared by ${ctx.me.name}`, link: `/${ctx.slug}` })).catch(() => {});
+        toast('All clear');
+      } catch (ex) { toast(friendlyError(ex), 'error'); }
+    }
+  });
+  draw();
+}
+
+// "Right now": who's out, overdue passes, visitors inside, no-pass sweeps, open incidents.
+async function securityNow(ctx, el, t) {
+  el.innerHTML = `<div id="sn-kpi" class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">${skeletonRows(1, 'h-20')}</div>
+    <div class="grid lg:grid-cols-2 gap-4"><section class="card overflow-hidden"><div class="px-5 py-3 border-b border-white/[0.06] flex items-center gap-2 text-white font-medium">${ico('timer', 'w-4 h-4 text-[#f08a8a]')} Out of class</div><div id="sn-out"></div></section>
+      <section class="card overflow-hidden"><div class="px-5 py-3 border-b border-white/[0.06] flex items-center gap-2 text-white font-medium">${ico('id-card', 'w-4 h-4 text-[#93c5fd]')} Visitors in the building <a class="ml-auto text-xs text-[#F59E0B] hover:underline" href="${buildUrl(`/${ctx.slug}/work/security/visitors`)}">Sign in a visitor</a></div><div id="sn-vis"></div></section>
+      <section class="card overflow-hidden"><div class="px-5 py-3 border-b border-white/[0.06] flex items-center gap-2 text-white font-medium">${ico('shield-alert', 'w-4 h-4 text-[#fcd34d]')} Open incidents <a class="ml-auto text-xs text-[#F59E0B] hover:underline" href="${buildUrl(`/${ctx.slug}/work/security/incidents`)}">All incidents</a></div><div id="sn-inc"></div></section>
+      <section class="card overflow-hidden"><div class="px-5 py-3 border-b border-white/[0.06] flex items-center gap-2 text-white font-medium">${ico('user-x', 'w-4 h-4 text-[#f08a8a]')} Found without a pass today</div><div id="sn-sweep"></div></section></div>
+    <div id="sn-drills" class="mt-4"></div>`;
+  refreshIcons();
+  let passes = [], visitors = [], incidents = [], sweeps = [];
+  const pms = v => v ? (typeof v === 'number' ? v : tsMillis(v)) : 0;
+  const over = p => p.status === 'active' && p.startAt ? (Date.now() - pms(p.startAt)) / 60000 - ((p.minutes || 5) + (p.extraMinutes || 0)) : -1;
+  const empty = txt => `<p class="p-5 text-sm text-gray-500">${txt}</p>`;
+  const draw = () => {
+    if (!live(t) || !$('#sn-kpi')) return;
+    const out = passes.filter(p => p.status === 'active').sort((a, b) => over(b) - over(a)), late = out.filter(p => over(p) > 0), inside = visitors.filter(v => !v.timeOut), open = incidents.filter(r => r.status === 'Open');
+    $('#sn-kpi').innerHTML = kpi('Out of class', out.length) + kpi('Overdue passes', late.length, late.length ? 'bad' : 'good') + kpi('Visitors inside', inside.length, inside.some(v => v.alert) ? 'bad' : '') + kpi('No-pass today', sweeps.length, sweeps.length ? 'bad' : '') + kpi('Open incidents', open.length, open.some(r => r.severity === 'High') ? 'bad' : '');
+    $('#sn-out').innerHTML = out.length ? `<div class="divide-y divide-white/[0.05]">${out.slice(0, 12).map(p => `<div class="flex items-center gap-3 px-5 py-2.5 pass-row" data-pass="${escapeHtml(p.id)}"><div class="flex-1 min-w-0"><div class="text-sm text-white truncate">${refName('student', p.studentUid, p.studentName)} <span class="text-gray-500">→</span> ${escapeHtml(p.destName || '')}</div><div class="text-[11px] text-gray-500 truncate">${escapeHtml(p.fromTitle || '')}${p.fromTeacherName ? ' · ' + escapeHtml(p.fromTeacherName) : ''}</div></div>${over(p) > 0 ? badge(`${Math.round(over(p))} min over`, 'red') : badge('On time', 'green')}</div>`).join('')}</div>` : empty('Nobody is out of class.');
+    $('#sn-vis').innerHTML = inside.length ? `<div class="divide-y divide-white/[0.05]">${inside.map(v => `<div class="flex items-center gap-3 px-5 py-2.5"><div class="flex-1 min-w-0"><div class="text-sm text-white truncate">${escapeHtml(v.name)} ${v.alert ? badge('No-entry match', 'red') : ''}</div><div class="text-[11px] text-gray-500 truncate">${escapeHtml([v.purpose, v.visiting && 'seeing ' + v.visiting, v.badge && 'badge ' + v.badge, 'in ' + fmt12(v.timeIn)].filter(Boolean).join(' · '))}</div></div><button class="btn btn-ghost btn-sm" data-vout="${escapeHtml(v.id)}">Sign out</button></div>`).join('')}</div>` : empty('No visitors are signed in.');
+    $('#sn-inc').innerHTML = open.length ? `<div class="divide-y divide-white/[0.05]">${open.slice(0, 8).map(r => `<div class="flex items-center gap-3 px-5 py-2.5"><div class="flex-1 min-w-0"><div class="text-sm text-white truncate">${escapeHtml(r.type || 'Incident')} · ${escapeHtml(r.location || '')}</div><div class="text-[11px] text-gray-500 truncate">${fmtDate(r.date)} ${fmt12(r.time)} · ${studentsCell(r)}</div></div>${badge(escapeHtml(r.severity || ''), r.severity === 'High' ? 'red' : r.severity === 'Medium' ? 'amber' : 'muted')}</div>`).join('')}</div>` : empty('No open incidents.');
+    $('#sn-sweep').innerHTML = sweeps.length ? `<div class="divide-y divide-white/[0.05]">${sweeps.map(x => `<div class="px-5 py-2.5"><div class="text-sm text-white">${x.studentUid ? refName('student', x.studentUid, x.studentName) : escapeHtml(x.studentName || 'Unknown student')}</div><div class="text-[11px] text-gray-500">${escapeHtml([x.where, x.byName && 'by ' + x.byName, x.at && new Date(pms(x.at)).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })].filter(Boolean).join(' · '))}</div></div>`).join('')}</div>` : empty('No one found in the halls without a pass today.');
+    refreshIcons();
+  };
+  unsubs.push(onSnapshot(query(col(ctx, 'passes'), where('date', '==', today())), s => { passes = s.docs.map(d => ({ id: d.id, ...d.data() })); draw(); }, () => {}));
+  unsubs.push(onSnapshot(query(col(ctx, 'visitors'), where('date', '==', today())), s => { visitors = s.docs.map(d => ({ id: d.id, ...d.data() })); draw(); }, () => {}));
+  unsubs.push(onSnapshot(col(ctx, 'securityLog'), s => { incidents = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => r.type !== 'Building status change').sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`)); draw(); }, () => {}));
+  getDocs(query(col(ctx, 'hallSweeps'), where('date', '==', today()))).then(s => { sweeps = s.docs.map(d => d.data()).sort((a, b) => pms(b.at) - pms(a.at)); draw(); }).catch(() => {});
+  const tick = setInterval(() => { if (!live(t)) return clearInterval(tick); draw(); }, 30000);
+  drillSummary(ctx, $('#sn-drills'));
+  el.addEventListener('click', async e => { const b = e.target.closest('[data-vout]'); if (!b) return; try { await updateDoc(dref(ctx, 'visitors', b.dataset.vout), { timeOut: nowHM(), log: arrayUnion(stamp(ctx, 'Signed out')) }); toast('Signed out'); } catch (ex) { toast(friendlyError(ex), 'error'); } });
+}
+
+// Drills done this month (fire and lockdown are expected every month) and the last of each kind.
+async function drillSummary(ctx, el) {
+  if (!el) return;
+  const list = (await getDocs(col(ctx, 'drills')).catch(() => null))?.docs.map(d => d.data()) || [];
+  if (!el.isConnected) return;
+  const month = today().slice(0, 7), last = k => list.filter(d => d.type === k).sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+  el.innerHTML = `<section class="card p-5"><div class="flex items-center gap-3 mb-4">${iconTile('siren', 'amber')}<div><h2 class="text-white font-medium">Drills</h2><p class="text-xs text-gray-500">Fire and lockdown drills are expected every month. Check your district's schedule for the rest.</p></div></div>
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">${DRILLS.map(k => { const d = last(k), monthly = k === 'Fire' || k === 'Lockdown', done = d && d.date.startsWith(month);
+      return `<div class="rounded-xl border p-3 ${monthly && !done ? 'border-[#d03b3b]/40 bg-[#d03b3b]/5' : 'border-white/[0.07]'}"><div class="text-sm text-white">${escapeHtml(k)}</div><div class="text-[11px] ${monthly && !done ? 'text-[#f08a8a]' : 'text-gray-500'} mt-0.5">${d ? `Last: ${fmtDate(d.date)}` : 'None logged'}${monthly ? (done ? ' · done this month' : ' · due this month') : ''}</div></div>`; }).join('')}</div></section>`;
+  refreshIcons();
+}
+
+// Visitor sign-in / sign-out, checked against the no-entry list and "do not release" pickup names.
+async function visitorsTab(ctx, el, t) {
+  let recs = [], banned = [], blockedPickups = [], day = today();
+  el.innerHTML = `<section class="card p-5 mb-6"><div class="flex items-center gap-3 mb-4">${iconTile('id-card', 'blue')}<div><h2 class="text-white font-medium">Sign in a visitor</h2><p class="text-xs text-gray-500">The time is recorded automatically. Names are checked against the no-entry list and the "do not release" pickup lists.</p></div></div>
+    <form id="vs-form" class="grid sm:grid-cols-6 gap-3 items-end" novalidate>
+      <div class="sm:col-span-2"><label class="label" for="vs-name">Visitor name</label><input id="vs-name" class="input" autocomplete="off" required></div>
+      <div class="sm:col-span-2"><label class="label" for="vs-why">Reason</label><select id="vs-why" class="input" data-icon="clipboard-list">${VISIT_WHY.map(r => `<option>${r}</option>`).join('')}</select></div>
+      <div><label class="label" for="vs-badge">Badge #</label><input id="vs-badge" class="input" autocomplete="off"></div>
+      <button class="btn btn-primary">${ico('log-in', 'w-4 h-4')} Sign in</button>
+      <div class="sm:col-span-2"><label class="label" for="vs-who">Visiting (person or room)</label><input id="vs-who" class="input" autocomplete="off"></div>
+      <div class="sm:col-span-2"><label class="label" for="vs-car">Vehicle / plate (optional)</label><input id="vs-car" class="input" autocomplete="off"></div>
+      <label class="check sm:col-span-2 self-center"><input type="checkbox" id="vs-id" checked> <span>Photo ID checked</span></label>
+    </form><div id="vs-alert" class="mt-3"></div><p class="form-error hidden mt-2" id="vs-err"></p></section>
+    <section><div class="flex items-center justify-between mb-2"><h2 class="label !mb-0">Visitors</h2><input type="date" id="vs-day" class="input !py-1.5 !w-auto" value="${day}" aria-label="Day"></div><div id="vs-list"></div></section>`;
+  refreshIcons();
+  const matches = name => [...banned.filter(b => (!b.expires || b.expires >= today()) && [b.name, ...(b.aliases || '').split(',')].some(n => sameName(n, name))).map(b => ({ kind: 'ban', b })),
+    ...blockedPickups.filter(p => sameName(p.name, name)).map(p => ({ kind: 'pickup', p }))];
+  const drawAlert = () => {
+    const name = $('#vs-name')?.value.trim(), hits = name ? matches(name) : [];
+    $('#vs-alert').innerHTML = hits.length ? `<div class="rounded-xl border border-[#d03b3b]/50 bg-[#d03b3b]/10 p-3 text-sm">${hits.map(h => h.kind === 'ban'
+      ? `<div class="flex gap-2">${ico('ban', 'w-4 h-4 text-[#f08a8a] shrink-0 mt-0.5')}<div><b class="text-white">${escapeHtml(h.b.name)} is on the no-entry list.</b> <span class="text-gray-300">${escapeHtml(h.b.reason || '')}</span>${h.b.ifSeen ? `<div class="text-[#fcd34d] mt-1">${escapeHtml(h.b.ifSeen)}</div>` : ''}</div></div>`
+      : `<div class="flex gap-2 mt-1">${ico('shield-x', 'w-4 h-4 text-[#fcd34d] shrink-0 mt-0.5')}<div><b class="text-white">Do not release a student to ${escapeHtml(h.p.name)}:</b> <span class="text-gray-300">${escapeHtml(h.p.studentName || '')}${h.p.note ? ' · ' + escapeHtml(h.p.note) : ''}</span></div></div>`).join('')}
+      <label class="check mt-3"><input type="checkbox" id="vs-ok"> <span>An administrator approved this visit anyway</span></label></div>` : '';
+    refreshIcons();
+  };
+  const draw = () => {
+    const l = recs.filter(r => r.date === day).sort((a, b) => (a.timeOut ? 1 : 0) - (b.timeOut ? 1 : 0) || (b.timeIn || '').localeCompare(a.timeIn || ''));
+    const inside = recs.filter(r => r.date === day && !r.timeOut);
+    $('#vs-list').innerHTML = l.length ? `<div class="card overflow-x-auto"><table class="w-full text-sm work-table"><thead><tr><th>In</th><th>Out</th><th>Name</th><th>Reason</th><th>Visiting</th><th>Badge</th><th>ID</th><th>Signed in by</th><th></th></tr></thead><tbody>${l.map(r => `<tr>
+      <td class="tabular-nums text-white">${fmt12(r.timeIn)}</td><td class="tabular-nums">${r.timeOut ? fmt12(r.timeOut) : badge('Inside', 'blue')}</td><td class="text-white">${escapeHtml(r.name)} ${r.alert ? badge('Flagged', 'red') : ''}</td><td>${escapeHtml(r.purpose || '')}</td><td>${escapeHtml(r.visiting || '')}</td><td>${escapeHtml(r.badge || '')}</td><td>${r.idChecked ? ico('check', 'w-4 h-4 text-[#86efac]') : badge('No', 'amber')}</td><td>${refName('staff', r.createdBy, r.createdByName)}</td>
+      <td class="text-right">${r.timeOut ? '' : `<button class="btn btn-secondary btn-sm" data-vout="${escapeHtml(r.id)}">${ico('log-out', 'w-3.5 h-3.5')} Sign out</button>`}</td></tr>`).join('')}</tbody></table></div>
+      <p class="text-xs text-gray-500 mt-2">${inside.length} inside now · ${l.length} today</p>` : `<p class="text-sm text-gray-500 card p-5">No visitors ${day === today() ? 'yet today' : 'on this day'}.</p>`;
+    refreshIcons();
+  };
+  unsubs.push(onSnapshot(col(ctx, 'visitors'), s => { recs = s.docs.map(d => ({ id: d.id, ...d.data() })); if (live(t)) draw(); }, e => { $('#vs-list').innerHTML = errorBox(e); refreshIcons(); }));
+  getDocs(col(ctx, 'trespass')).then(s => { banned = s.docs.map(d => d.data()); drawAlert(); }).catch(() => {});
+  getDocs(col(ctx, 'pickups')).then(s => { blockedPickups = s.docs.flatMap(d => (d.data().blocked || []).map(b => ({ ...b, studentName: d.data().studentName }))); drawAlert(); }).catch(() => {});
+  $('#vs-name').addEventListener('input', drawAlert);
+  $('#vs-day').addEventListener('change', e => { day = e.target.value || today(); draw(); });
+  $('#vs-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('#vs-name').value.trim(), err = $('#vs-err');
+    if (!name) return globalThis.__ember.showError(err, 'Enter the visitor’s name.');
+    const hits = matches(name);
+    if (hits.some(h => h.kind === 'ban') && !$('#vs-ok')?.checked) return globalThis.__ember.showError(err, 'This person is on the no-entry list. Don’t admit them unless an administrator approves.');
+    globalThis.__ember.showError(err, '');
+    withBusy(e.submitter || $('#vs-form button'), 'Signing in…', async () => {
+      try {
+        const n = recs.filter(r => r.date === today()).length + 1;
+        await addDoc(col(ctx, 'visitors'), { name, purpose: $('#vs-why').value, visiting: $('#vs-who').value.trim(), badge: $('#vs-badge').value.trim() || `V-${String(n).padStart(3, '0')}`, vehicle: $('#vs-car').value.trim(), idChecked: $('#vs-id').checked, alert: hits.length ? hits.map(h => h.kind === 'ban' ? `No-entry: ${h.b.reason || ''}` : `Do not release: ${h.p.studentName || ''}`).join('; ') : '', approvedOverride: !!$('#vs-ok')?.checked,
+          date: today(), timeIn: nowHM(), timeOut: '', schoolYear: schoolYear(), createdBy: ctx.me.uid, createdByName: ctx.me.name, createdAt: serverTimestamp(), log: [stamp(ctx, 'Signed in')] });
+        if (hits.some(h => h.kind === 'ban')) addDoc(col(ctx, 'securityLog'), { type: 'Unauthorized person', location: 'Front office', date: today(), time: nowHM(), others: name, description: `No-entry list match at visitor sign-in. Admitted with administrator approval.`, severity: 'Medium', status: 'Open', schoolYear: schoolYear(), createdBy: ctx.me.uid, createdByName: ctx.me.name, createdAt: serverTimestamp(), log: [stamp(ctx, 'Created at sign-in')] }).catch(() => {});
+        ['vs-name', 'vs-who', 'vs-badge', 'vs-car'].forEach(id => { $('#' + id).value = ''; }); drawAlert(); $('#vs-name').focus();
+        toast(`${name} signed in`);
+      } catch (ex) { toast(friendlyError(ex), 'error'); }
+    });
+  });
+  el.addEventListener('click', async e => { const b = e.target.closest('[data-vout]'); if (!b) return; try { await updateDoc(dref(ctx, 'visitors', b.dataset.vout), { timeOut: nowHM(), log: arrayUnion(stamp(ctx, 'Signed out')) }); toast('Signed out'); } catch (ex) { toast(friendlyError(ex), 'error'); } });
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1010,7 +1237,7 @@ async function scheduler(ctx, el, t) {
   const [staffSnap, courseSnap] = await Promise.all([getDocs(col(ctx, 'users')), getDocs(col(ctx, 'courses'))]);
   let courses = courseSnap.docs.map(d => ({ id: d.id, ...d.data() }));
   // Make sure every classroom teacher has a section in every period (teachers who haven't signed in yet too).
-  const teachers = staffSnap.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.role === 'teacher' && !['nurse', 'counselor', 'office', 'support', 'it'].includes(u.category));
+  const teachers = staffSnap.docs.map(d => ({ uid: d.id, ...d.data() })).filter(u => u.role === 'teacher' && !['nurse', 'counselor', 'office', 'security', 'support', 'it'].includes(u.category));
   let added = 0;
   for (const tch of teachers) for (const p of periods) if (!courses.some(c => c.ownerUid === tch.uid && c.periodId === p.id)) {
     try { const ref = await addDoc(col(ctx, 'courses'), { title: p.name, periodId: p.id, slot: true, ownerUid: tch.uid, ownerName: displayNameOf(tch), published: true, createdAt: serverTimestamp() }); courses.push({ id: ref.id, title: p.name, periodId: p.id, slot: true, ownerUid: tch.uid, ownerName: displayNameOf(tch) }); added++; } catch (e) { console.warn(e); }

@@ -57,7 +57,7 @@ const CARDS = {
     const s = await get(ctx, 'students', uid);
     if (!s) return { title: 'Student', html: `<p class="ref-empty">This student isn’t in this school anymore.</p>` };
     const name = displayNameOf(s), staff = ctx.isRealTeacher;
-    const [ps, courses, passes, health, late, visits, devices, books, lunch] = await Promise.all([
+    const [ps, courses, passes, health, late, visits, devices, books, lunch, secInc, threats] = await Promise.all([
       periods(ctx),
       Promise.all((s.enrolledCourseIds || []).map(id => get(ctx, 'courses', id))).then(a => a.filter(Boolean)),
       staff ? list(query(tcol(ctx, 'passes'), where('studentUid', '==', uid), where('date', '==', today()))) : [],
@@ -67,6 +67,8 @@ const CARDS = {
       staff ? list(query(tcol(ctx, 'devices'), where('assignedUid', '==', uid))) : [],
       staff ? list(query(tcol(ctx, 'checkouts'), where('studentUid', '==', uid))) : [],
       staff ? get(ctx, 'lunchAccounts', uid) : null,
+      ctx.can('security') ? list(query(tcol(ctx, 'securityLog'), where('studentUids', 'array-contains', uid))) : [],
+      ctx.can('security') || ctx.can('services') ? list(query(tcol(ctx, 'threatAssessments'), where('studentUid', '==', uid))) : [],
     ]);
     const order = c => { const i = ps.findIndex(p => p.id === c.periodId); return i < 0 ? 99 : i; };
     courses.sort((a, b) => order(a) - order(b));
@@ -99,7 +101,11 @@ const CARDS = {
     return {
       title: name,
       head: head({ pic: avatar(name, s.photoURL, 'w-11 h-11', 'text-sm'), title: name, sub: escapeHtml([s.homeroom && 'Homeroom ' + s.homeroom, s.counselor && 'Counselor ' + s.counselor].filter(Boolean).join(' · ')), chips }),
-      html: (staff ? section('Right now', now) : '') + section('Today', todayRows) + section('Classes', classRows) + section('Teachers', teacherRows) + section('Devices, library & lunch', stuff) + section('Contacts', contacts)
+      html: (staff ? section('Right now', now) : '') + section('Today', todayRows) + section('Classes', classRows) + section('Teachers', teacherRows) + section('Devices, library & lunch', stuff)
+        + section('Security', [...threats.filter(x => x.status !== 'Closed').map(x => fact('file-warning', `Threat assessment · ${escapeHtml(x.level || '')} · ${escapeHtml(x.status || '')}`, `Opened ${escapeHtml(x.date || '')}${x.review ? ' · review ' + escapeHtml(x.review) : ''}`)),
+          ...secInc.sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`)).slice(0, 4).map(x => fact('shield-alert', `${escapeHtml(x.type || 'Incident')} · ${escapeHtml(x.location || '')}`, `${escapeHtml(x.date || '')} · ${escapeHtml(x.status || '')}${x.caseNumber ? ' · case ' + escapeHtml(x.caseNumber) : ''}`))].join('')
+          + ((secInc.length || threats.length) && ctx.can('security') ? `<div class="ref-links mt-2">${link(`/${ctx.slug}/work/security/incidents`, 'shield-alert', 'Security incidents')}${link(`/${ctx.slug}/work/security/threats`, 'file-warning', 'Threat assessments')}</div>` : ''))
+        + section('Contacts', contacts)
         + section('Open', `<div class="ref-links">${pages}</div>`)
         + (staff ? section('Do', `<div class="ref-links">${action('msg-family', 'mail', 'Message family')}${s.studentNumber ? action('copy-id', 'copy', 'Copy student ID') : ''}</div>`) : ''),
       acts: {

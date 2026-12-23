@@ -1733,6 +1733,34 @@ function courseNavItems(ctx, course) {
 }
 
 const inbox = { key: null, unsub: null, count: 0 };
+// ── Building status (Hold / Secure / Lockdown / Evacuate / Shelter), set by security or an administrator ──
+const SAFETY_STATES = {
+  hold: { label: 'Hold', icon: 'hand', tone: '#f59e0b', staff: 'Keep students in your room or area. Clear the halls. Business as usual inside.', student: 'Stay in your classroom. The halls are closed.' },
+  secure: { label: 'Secure', icon: 'shield', tone: '#3b82f6', staff: 'Bring everyone inside and lock outside doors. Classes continue inside.', student: 'Everyone stays inside the building. Classes continue.' },
+  lockdown: { label: 'Lockdown', icon: 'lock', tone: '#dc2626', staff: 'Locks, lights, out of sight. Do not open the door until it is cleared.', student: 'Lockdown. Stay quiet and out of sight. Follow your teacher.' },
+  evacuate: { label: 'Evacuate', icon: 'door-open', tone: '#f97316', staff: 'Leave the building to your evacuation spot. Take your roster and account for everyone.', student: 'Evacuate. Follow your teacher out of the building.' },
+  shelter: { label: 'Shelter', icon: 'cloud-lightning', tone: '#8b5cf6', staff: 'Move to your shelter area and follow the hazard plan.', student: 'Shelter in place. Follow your teacher to the safe area.' },
+};
+const safety = { key: null, unsub: null, data: null };
+function stopSafety() { try { safety.unsub?.(); } catch (e) {} Object.assign(safety, { key: null, unsub: null, data: null }); drawSafety(); }
+function watchSafety(ctx) {
+  const key = `${ctx.slug}|${ctx.me.uid}`;
+  safety.ctx = ctx;
+  if (safety.key === key) return drawSafety();
+  stopSafety(); safety.key = key; safety.ctx = ctx;
+  safety.unsub = onSnapshot(doc(db, 'tenants', ctx.slug, 'sis', 'safety'), s => { safety.data = s.exists() ? s.data() : null; drawSafety(); }, () => {});
+}
+function drawSafety() {
+  const d = safety.data, st = d && SAFETY_STATES[d.status], ctx = safety.ctx;
+  let el = document.getElementById('safety-banner');
+  if (!st) { el?.remove(); document.body.classList.remove('has-safety'); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'safety-banner'; el.setAttribute('role', 'alert'); document.body.prepend(el); }
+  document.body.classList.add('has-safety');
+  const staff = ctx?.isRealTeacher, mine = staff && (ctx.can('security') || ctx.isAdmin);
+  el.style.setProperty('--safety', st.tone);
+  el.innerHTML = `${ico(st.icon, 'w-5 h-5 shrink-0')}<div class="min-w-0 flex-1"><b>${d.drill ? 'DRILL · ' : ''}${escapeHtml(st.label.toUpperCase())}</b> <span>${escapeHtml(d.message || (staff ? st.staff : st.student))}</span>${staff ? `<span class="safety-meta">Set by ${escapeHtml(d.setByName || '')} at ${escapeHtml(formatDateTime(d.setAt) || '')}. Hall passes are paused.</span>` : ''}</div>${mine ? `<a class="safety-btn" href="${buildUrl(`/${ctx.slug}/work/security`)}">Open Security</a>` : ''}`;
+  refreshIcons();
+}
 function stopInbox() { try { inbox.unsub?.(); } catch (e) {} Object.assign(inbox, { key: null, unsub: null, count: 0 }); }
 function watchInbox(ctx) {
   const key = `${ctx.slug}|${ctx.me.uid}`;
@@ -2313,9 +2341,9 @@ function askUsername({ slug, district = null, orgName, name, kind, where, save }
 
 // Which Workspace dashboards a staff member gets (Health Office, Counseling, Front Office, Food, Transportation,
 // Library, Athletics, IT & Data). Admins see all of them.
-const WORK_AREAS = ['clinic', 'counseling', 'office', 'food', 'transport', 'library', 'athletics', 'it'];
-const AREA_LABELS = { clinic: 'Health Office', counseling: 'Counseling & SPED', office: 'Front Office', food: 'Food Service', transport: 'Transportation', library: 'Library & Devices', athletics: 'Athletics', it: 'IT & Data' };
-const SUPPORT_CATS = ['nurse', 'counselor', 'office', 'support', 'it'];
+const WORK_AREAS = ['clinic', 'counseling', 'office', 'security', 'food', 'transport', 'library', 'athletics', 'it'];
+const AREA_LABELS = { clinic: 'Health Office', counseling: 'Counseling & SPED', office: 'Front Office', security: 'Security & SRO', food: 'Food Service', transport: 'Transportation', library: 'Library & Devices', athletics: 'Athletics', it: 'IT & Data' };
+const SUPPORT_CATS = ['nurse', 'counselor', 'office', 'security', 'support', 'it'];
 function workAreas(ctx) {
   if (!ctx?.isRealTeacher || ctx.isPersonal) return [];
   // Everyone, administrators included, sees only the workspaces that are theirs.
@@ -2326,13 +2354,14 @@ function ownAreas(ctx) {
   const d = ctx.roleInfo?.data || {}, title = (d.title || '').toLowerCase(), out = [];
   if (Array.isArray(d.areas)) return d.areas.filter(a => WORK_AREAS.includes(a));
   // A person's category decides their one dashboard (a counselor with records access is still a counselor).
-  const byCat = { nurse: 'clinic', counselor: 'counseling', office: 'office', it: 'it' }[d.category];
+  const byCat = { nurse: 'clinic', counselor: 'counseling', office: 'office', security: 'security', it: 'it' }[d.category];
   if (byCat) return [byCat];
   if (d.category === 'it' || ctx.caps.includes('it')) out.push('it');
   if (ctx.isAdmin && !d.category) return out; // administrators run the school from Admin; a workspace only if assigned
   if (ctx.caps.includes('health')) out.push('clinic');
   if (ctx.caps.includes('services')) out.push('counseling');
   if (ctx.caps.includes('records')) out.push('office');
+  if (ctx.caps.includes('security')) out.push('security');
   if (d.category === 'support') {
     const m = [/food|cafeteria|kitchen/.test(title) && 'food', /transport|bus/.test(title) && 'transport', /librar|media/.test(title) && 'library', /athlet|coach/.test(title) && 'athletics'].filter(Boolean);
     out.push(...m); // no recognised title → nothing until an admin or IT assigns a workspace
@@ -2399,7 +2428,7 @@ async function viewTenant(slug, segs) {
     if (!live(t)) return;
   }
   layoutState = { ctx, district: null, course: null };
-  watchInbox(ctx);
+  watchInbox(ctx); watchSafety(ctx);
   setTimeout(() => { if (live(t)) maybeAskForUsername(ctx); }, 400);
   const [sub, a, b, c, d] = segs;
   const teacherOnly = fn => ctx.isRealTeacher ? fn() : viewNotFound();
@@ -4133,7 +4162,7 @@ async function viewAdminTeachers(ctx) {
     });
   } catch (e) { console.error(e); if (live(t)) { $('#teachers-list').innerHTML = errorBox(e); refreshIcons(); } }
 }
-const STAFF_CAPS = { services: 'Special ed · 504 · ELL', safety: 'Discipline & safety', health: 'Health / nurse', records: 'Records / registrar', it: 'IT & permissions' };
+const STAFF_CAPS = { services: 'Special ed · 504 · ELL', safety: 'Discipline & safety', health: 'Health / nurse', records: 'Records / registrar', security: 'Campus security & SRO', it: 'IT & permissions' };
 const STAFF_CAP_HELP = { it: 'Turn staff access and workspaces on or off; device inventory; state exports.', services: 'IEP / 504 / ELL caseloads, accommodations, confidential notes.', safety: 'View and manage the incident log; see every reported concern.',
   health: 'Edit allergies, medications, immunizations, screenings and nurse visits.', records: 'Edit test scores, academic history, graduation checks and busing.' };
 function openInviteTeacherModal(tenant, joinCode) {
@@ -5746,7 +5775,7 @@ render(loadingScreen());
 
 onAuthStateChanged(auth, async user => {
   const firstLoad = !authReady;
-  if ((user?.uid || null) !== (currentUser?.uid || null)) { tenantCache.clear(); stopInbox(); invalidateCourses(); }
+  if ((user?.uid || null) !== (currentUser?.uid || null)) { tenantCache.clear(); stopInbox(); stopSafety(); invalidateCourses(); }
   currentUser = user;
   authReady = true;
   if (!user && viewAsStudent) { viewAsStudent = false; ss('ember_view_as_student', '0'); }
@@ -5777,7 +5806,7 @@ const EMBER_API = {
   toast, copyText, withBusy, openModal, modalHeader, modalBody, modalFooter, confirmDialog, buildUrl, navigate, live, unsubs,
   pageHeader, tenantPage, previewToggle, courseCol, cHref, myCourses, loadAllItems, subsCol, hasGrade, itemPoints, typeMeta,
   GRADED_TYPES, courseHex, searchBox, panel, openComposeModal, ls, routeTokenNow, randInt, initials, renderRoute,
-  ensureStudentId, backfillStudentIds, gradYearFor, classPeriods, auth, secondaryAuth, secondaryDb, signInWithEmailAndPassword, signOut, isKioskUser, workAreas, ownAreas, WORK_AREAS, cleanUsername, usernameEmail, validUsername, usernameTaken, suggestUsername, reserveUsername, createUsernameLogin, refName, currentCtx
+  ensureStudentId, backfillStudentIds, gradYearFor, classPeriods, auth, secondaryAuth, secondaryDb, signInWithEmailAndPassword, signOut, isKioskUser, workAreas, ownAreas, WORK_AREAS, cleanUsername, usernameEmail, validUsername, usernameTaken, suggestUsername, reserveUsername, createUsernameLogin, refName, currentCtx, SAFETY_STATES
 };
 globalThis.__ember = EMBER_API;
 export {
@@ -5787,5 +5816,5 @@ export {
   toast, copyText, withBusy, openModal, modalHeader, modalBody, modalFooter, confirmDialog, buildUrl, navigate, live, unsubs,
   pageHeader, tenantPage, previewToggle, courseCol, cHref, myCourses, loadAllItems, subsCol, hasGrade, itemPoints, typeMeta,
   GRADED_TYPES, courseHex, searchBox, panel, openComposeModal, ls, routeTokenNow, randInt, initials, renderRoute,
-  ensureStudentId, backfillStudentIds, gradYearFor, classPeriods, auth, secondaryAuth, secondaryDb, signInWithEmailAndPassword, signOut, isKioskUser, workAreas, ownAreas, WORK_AREAS, cleanUsername, usernameEmail, validUsername, usernameTaken, suggestUsername, reserveUsername, createUsernameLogin, refName, currentCtx
+  ensureStudentId, backfillStudentIds, gradYearFor, classPeriods, auth, secondaryAuth, secondaryDb, signInWithEmailAndPassword, signOut, isKioskUser, workAreas, ownAreas, WORK_AREAS, cleanUsername, usernameEmail, validUsername, usernameTaken, suggestUsername, reserveUsername, createUsernameLogin, refName, currentCtx, SAFETY_STATES
 };

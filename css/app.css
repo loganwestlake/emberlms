@@ -692,3 +692,15 @@ button.ref-row:hover .ref-row-ico { color: #fcd34d; }
   .msg { padding-right: .5rem; } .msg.is-mine { padding-left: 1.5rem; }
   .msg-tools { right: .25rem; } .msg.is-mine .msg-tools { left: .25rem; }
 }
+
+/* Building status banner (Hold / Secure / Lockdown / Evacuate / Shelter) and the Security status card */
+#safety-banner { position: sticky; top: 0; z-index: 70; display: flex; align-items: center; gap: .75rem; padding: .6rem 1rem; background: var(--safety); color: #fff; font-size: .88rem; box-shadow: 0 6px 24px rgba(0,0,0,0.45); }
+#safety-banner b { letter-spacing: .06em; margin-right: .35rem; }
+#safety-banner .safety-meta { display: block; font-size: .72rem; opacity: .85; margin-top: .1rem; }
+#safety-banner .safety-btn { flex-shrink: 0; font-size: .78rem; font-weight: 600; padding: .35rem .75rem; border-radius: .5rem; background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.4); }
+#safety-banner .safety-btn:hover { background: rgba(0,0,0,0.4); }
+.sec-status.is-alert { border-color: var(--safety); box-shadow: 0 0 0 1px var(--safety), 0 0 40px -12px var(--safety); }
+.sec-status-ico { width: 3rem; height: 3rem; border-radius: .9rem; display: grid; place-items: center; background: var(--safety); color: #fff; flex-shrink: 0; animation: sec-pulse 1.6s ease-in-out infinite; }
+@keyframes sec-pulse { 50% { box-shadow: 0 0 0 8px transparent, 0 0 0 0 var(--safety); opacity: .85; } }
+.sec-state:hover { border-color: var(--safety); color: #fff; }
+.sec-state svg { color: var(--safety); }

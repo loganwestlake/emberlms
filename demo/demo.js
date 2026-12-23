@@ -8,6 +8,7 @@ export const ROLES = [
   { key: 'counselor', label: 'Counselors & SPED', name: 'Carla Mendez', role: 'School counselor', icon: 'heart-handshake', email: 'carla.mendez@maplewood.emberlms.local', home: `/${M}/work/counseling` },
   { key: 'nurse', label: 'Nurses', name: 'Nina Patel', role: 'School nurse', icon: 'briefcase-medical', email: 'nina.patel@maplewood.emberlms.local', home: `/${M}/work/clinic` },
   { key: 'office', label: 'Front office', name: 'Owen Reyes', role: 'Front office manager', icon: 'building-2', email: 'owen.reyes@maplewood.emberlms.local', home: `/${M}/work/office` },
+  { key: 'security', label: 'Security & SRO', name: 'Ray Mitchell', role: 'School resource officer', icon: 'shield', email: 'ray.mitchell@maplewood.emberlms.local', home: `/${M}/work/security` },
   { key: 'food', label: 'Food service', name: 'Fran Lopez', role: 'Cafeteria manager', icon: 'utensils', email: 'fran.lopez@maplewood.emberlms.local', home: `/${M}/work/food` },
   { key: 'transport', label: 'Transportation', name: 'Tess Moore', role: 'Transportation coordinator', icon: 'bus', email: 'tess.moore@maplewood.emberlms.local', home: `/${M}/work/transport` },
   { key: 'library', label: 'Library & devices', name: 'Leo Grant', role: 'Media specialist', icon: 'library', email: 'leo.grant@maplewood.emberlms.local', home: `/${M}/work/library` },
@@ -41,8 +42,8 @@ const TOURS = {
   counselor: [
     { go: `/${M}/work/counseling/schedule`, el: '.sched-side', title: 'Students who need classes', text: 'Students with no schedule or missing periods are listed here, most urgent first.' },
     { el: '.sched-item', title: 'Open a student', text: 'Click a student to open their 7-period schedule.', wait: '.sched-row', task: 'Click a student' },
-    { el: '.sched-row.is-open, .sched-row', title: 'Place them in a class', text: 'Pick any teacher’s section for an open period. Seat counts update live.' },
-    { el: '[data-sc-other], .sched-row', title: 'Shortened day, dual enrollment, OJT', text: '“Not in class…” marks early release, late start, college classes, on-the-job training and more. It shows on the student’s schedule.' },
+    { el: '.sched-row.is-open, .sched-row, #sc-main', title: 'Place them in a class', text: 'Pick any teacher’s section for an open period. Seat counts update live.' },
+    { el: '[data-sc-other], .sched-row, #sc-main', title: 'Shortened day, dual enrollment, OJT', text: '“Not in class…” marks early release, late start, college classes, on-the-job training and more. It shows on the student’s schedule.' },
     { go: `/${M}/work/counseling/sessions`, el: '#cs-body', title: 'Confidential session log', text: 'Check-in and check-out times, session type, notes and follow-up dates. Only counseling and SPED staff can see it.' },
   ],
   nurse: [
@@ -57,6 +58,15 @@ const TOURS = {
     { go: `/${M}/work/office/find`, el: '#fs-q', title: 'Find a student', text: 'Type “Ava” to see where she is right now, her schedule, contacts and who can pick her up.', text2: 'Right now', task: 'Search for Ava' },
     { go: `/${M}/work/office/late`, el: '#lt-form', title: 'Late sign-in', text: 'Sign a late student in: the tardy is recorded in their current class and a late pass goes to the teacher.' },
     { go: `/${M}/work/office/pickups`, el: '[data-release="stu_ava"]', title: 'Early dismissal', text: 'Only people on the student’s pickup list can sign them out, after an ID check. Do-not-release names are blocked.' },
+  ],
+  security: [
+    { go: `/${M}/work/security`, el: '#sec-status', title: 'Building status', text: 'Call a hold, secure, lockdown, evacuation or shelter. Everyone signed in gets a banner and hall passes pause until you give the all clear. Try it as a drill.' },
+    { el: '#sn-kpi', title: 'Right now', text: 'Students out of class, overdue passes, visitors inside, students found without a pass, and open incidents, all live.' },
+    { go: `/${M}/work/security/visitors`, el: '#vs-form', title: 'Sign in a visitor', text: 'Type “Travis Keller” in Visitor name: he’s on the no-entry list, so you get a warning before he can be signed in.', text2: 'is on the no-entry list', task: 'Type Travis Keller' },
+    { go: `/${M}/work/security/incidents`, el: '[data-lb="add"]', title: 'Incidents', text: 'Fights, threats, trespass, vapes and more, with every student involved, actions taken and the case number.' },
+    { go: `/${M}/work/security/drills`, el: '#dr-sum', title: 'Drills', text: 'Fire and lockdown drills are expected every month. Missing ones turn red.' },
+    { go: `/${M}/work/security/patrol`, el: '[data-patrol]', title: 'Patrol log', text: 'Tap an area when it checks out. Each tap is time-stamped.' },
+    { go: `/${M}/work/security/threats`, el: '#sec-body', title: 'Threat assessment', text: 'Confidential cases shared with administrators and counselors, with a review date so nothing slips.' },
   ],
   food: [
     { go: `/${M}/work/food`, el: '#fd-q', title: 'Serve a meal', text: 'Search a student by name or ID and tap Serve. The price follows their meal status (paid, reduced or free).' },

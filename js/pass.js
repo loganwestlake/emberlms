@@ -69,8 +69,9 @@ const SCHOOL_DOC = ctx => doc(db, 'tenants', ctx.slug, 'sis', 'passes');
 const DISTRICT_DOC = id => doc(db, 'districts', id, 'policy', 'passes');
 const TEACHER_DOC = (ctx, uid) => doc(db, 'tenants', ctx.slug, 'passRules', uid);
 async function loadPolicy(ctx) {
-  const [s, dp] = await Promise.all([
+  const [s, sf, dp] = await Promise.all([
     getDoc(SCHOOL_DOC(ctx)).then(x => x.exists() ? x.data() : null).catch(() => null),
+    getDoc(doc(db, 'tenants', ctx.slug, 'sis', 'safety')).then(x => x.exists() ? x.data() : null).catch(() => null),
     ctx.tenant.districtId ? getDoc(DISTRICT_DOC(ctx.tenant.districtId)).then(x => x.exists() ? x.data() : null).catch(() => null) : null,
   ]);
   const school = s || {};
@@ -83,6 +84,9 @@ async function loadPolicy(ctx) {
   eff.blackouts = [...(school.blackouts || []), ...(district.blackouts || [])];
   eff.frozen = !!school.frozen || !!district.frozen;
   eff.freezeMessage = district.frozen ? (district.freezeMessage || 'Passes are paused across the district.') : (school.freezeMessage || '');
+  // A building status (hold, secure, lockdown, evacuate, shelter) pauses every pass until security clears it.
+  const SAFE = globalThis.__ember.SAFETY_STATES || {};
+  if (sf?.status && SAFE[sf.status]) { eff.frozen = true; eff.freezeMessage = `${sf.drill ? 'This is a drill. ' : ''}${SAFE[sf.status].student}`; }
   if (district.maxDailyLimit) eff.dailyLimit = Math.min(eff.dailyLimit || 99, district.maxDailyLimit);
   return { exists: !!s, school, district, enforced, eff };
 }

@@ -1,7 +1,7 @@
 // Ember demo bootstrap (runs before the app). Keeps the demo's browser storage separate from the real
 // site's, loads the in-browser database (or builds a fresh one), and saves changes as visitors work.
 (function () {
-  const SEED_VERSION = 4;
+  const SEED_VERSION = 5;
   // 1. Everything the app stores in this tab is namespaced, so the demo never touches real sign-ins.
   const P = Storage.prototype, raw = { get: P.getItem, set: P.setItem, del: P.removeItem };
   const NS = 'ember-demo:';

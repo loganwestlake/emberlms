@@ -338,7 +338,12 @@ service cloud.firestore {
     // cancel a request, or start a pass staff scheduled for them. Staff do everything else.
     function passSettings(t) { return get(/databases/$(database)/documents/tenants/$(t)/sis/passes).data; }
     function hasPassSettings(t) { return exists(/databases/$(database)/documents/tenants/$(t)/sis/passes); }
-    function schoolPassesFrozen(t) { return hasPassSettings(t) && passSettings(t).get('frozen', false) == true; }
+    // Passes pause when an admin pauses them, or while security has a hold / secure / lockdown / evacuate / shelter in effect.
+    function schoolPassesFrozen(t) {
+      return (hasPassSettings(t) && passSettings(t).get('frozen', false) == true)
+        || (exists(/databases/$(database)/documents/tenants/$(t)/sis/safety)
+            && get(/databases/$(database)/documents/tenants/$(t)/sis/safety).data.get('status', 'normal') in ['hold', 'secure', 'lockdown', 'evacuate', 'shelter']);
+    }
     function districtPassesFrozen(t) {
       let d = tenant(t).get('districtId', null);
       return d != null && exists(/databases/$(database)/documents/districts/$(d)/policy/passes)
@@ -424,7 +429,18 @@ service cloud.firestore {
     // Front office & registrar.
     match /tenants/{t}/frontOffice/{x} { allow read, write: if hasCap(t, 'records'); }
     // Who may pick a student up (and who may not). Front office & admins.
-    match /tenants/{t}/pickups/{sid} { allow read, write: if hasCap(t, 'records'); }
+    match /tenants/{t}/pickups/{sid} { allow read, write: if hasCap(t, 'records'); allow read: if hasCap(t, 'security'); }
+    // ── Security & SRO ──
+    // Incident log and patrols: security staff (and administrators). Discipline staff can read incidents.
+    match /tenants/{t}/securityLog/{x} { allow read: if hasCap(t, 'security') || hasCap(t, 'safety'); allow write: if hasCap(t, 'security'); }
+    match /tenants/{t}/patrolLog/{x} { allow read, write: if hasCap(t, 'security'); }
+    // Visitors and the no-entry list are shared with the front office.
+    match /tenants/{t}/visitors/{x} { allow read, write: if hasCap(t, 'security') || hasCap(t, 'records'); }
+    match /tenants/{t}/trespass/{x} { allow read: if hasCap(t, 'security') || hasCap(t, 'records'); allow write: if hasCap(t, 'security'); }
+    // Drill records: any staff member can read them; security logs them.
+    match /tenants/{t}/drills/{x} { allow read: if canManage(t); allow write: if hasCap(t, 'security'); }
+    // Threat assessments are confidential: security, administrators and counseling / services staff.
+    match /tenants/{t}/threatAssessments/{x} { allow read, write: if hasCap(t, 'security') || hasCap(t, 'services'); }
     match /tenants/{t}/parentContacts/{x} { allow read, write: if hasCap(t, 'records') || hasCap(t, 'services'); }
     // Support staff areas: any staff member at the school.
     match /tenants/{t}/inventory/{x} { allow read, write: if isStaff(t); }
@@ -477,8 +493,11 @@ service cloud.firestore {
 
     // ── SIS ─────────────────────────────────────────────────────────────
     match /tenants/{t}/sis/{docId} {
-      allow read: if isMember(t) || (isKiosk(t) && docId in ['passes', 'settings']);
-      allow write: if isAdmin(t);
+      allow read: if isMember(t) || (isKiosk(t) && docId in ['passes', 'settings', 'safety']);
+      // Building status (sis/safety): security staff call and clear it, not only administrators.
+      allow write: if isAdmin(t) || (docId == 'safety' && hasCap(t, 'security')
+        && request.resource.data.status in ['normal', 'hold', 'secure', 'lockdown', 'evacuate', 'shelter']
+        && request.resource.data.setBy == me());
     }
     // One record per student per class session; families only ever see their own student's rows.
     match /tenants/{t}/attendance/{r} {

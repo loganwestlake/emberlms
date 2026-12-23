@@ -17,6 +17,7 @@ export const PEOPLE_CATEGORIES = [
   { id: 'counselor', label: 'Counselors & SPED Staff', icon: 'heart-handshake', tone: 'blue', desc: 'Track graduation credits, schedules, IEPs, and 504 plans.', role: 'teacher', caps: ['services', 'records'], titles: ['School counselor', 'SPED / ESE teacher', 'ESE specialist', 'School psychologist', 'Social worker', '504 coordinator'] },
   { id: 'nurse', label: 'Nurses', icon: 'briefcase-medical', tone: 'red', desc: 'Log clinic visits, medications, immunizations, and medical alerts.', role: 'teacher', caps: ['health'], titles: ['School nurse', 'Health aide', 'Clinic assistant'] },
   { id: 'office', label: 'Office Staff & Registrars', icon: 'building-2', tone: 'teal', desc: 'Handle enrollments, daily attendance, and parent contacts.', role: 'teacher', caps: ['records'], titles: ['Registrar', 'Attendance clerk', 'Front office', 'Data entry clerk'] },
+  { id: 'security', label: 'Security & SRO', icon: 'shield', tone: 'blue', desc: 'Visitors, incidents, drills, patrols and building lockdowns.', role: 'teacher', caps: ['security'], titles: ['School resource officer', 'Security officer', 'Campus monitor', 'Safety specialist'] },
   { id: 'support', label: 'Support Staff', sub: 'Food, Bus, Library, Athletics', icon: 'bus', tone: 'muted', desc: 'Manage lunch accounts, bus routes, books/devices, and sports eligibility.', role: 'teacher', caps: [], titles: ['Food service', 'Transportation', 'Library / media', 'Athletics'] },
   { id: 'it', label: 'IT & Data Staff', icon: 'server-cog', tone: 'violet', desc: 'Manage permissions, devices, and state reporting.', role: 'teacher', caps: ['it'], titles: ['IT specialist', 'Data coordinator', 'State reporting'] },
 ];
@@ -26,7 +27,7 @@ const genPassword = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrs
 const isEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v || '');
 const slugName = v => (v || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
 // Older staff records have no category: work it out from role + capabilities.
-const categoryOf = u => u.category || (u.role === 'admin' ? 'admin' : (u.caps || []).includes('health') ? 'nurse' : (u.caps || []).includes('services') ? 'counselor' : (u.caps || []).includes('records') ? 'office' : 'teacher');
+const categoryOf = u => u.category || (u.role === 'admin' ? 'admin' : (u.caps || []).includes('health') ? 'nurse' : (u.caps || []).includes('services') ? 'counselor' : (u.caps || []).includes('records') ? 'office' : (u.caps || []).includes('security') ? 'security' : 'teacher');
 
 function credentials(title, who, lines, note) {
   const text = lines.map(([k, v]) => `${k}: ${v}`).join('\n');
@@ -129,7 +130,7 @@ async function addUser(dctx, schools, catId, done, preset = {}) {
   const cat = CAT[catId], F = await forms();
   if (!schools.length) return toast('Add a school to the district first.', 'error');
   const schoolField = { id: 'school', type: 'select', label: 'School', required: true, options: schools.map(s => ({ v: s.id, l: s.name || s.id })) };
-  const access = cat.caps?.length ? `Access: ${cat.caps.map(c => ({ services: 'IEP / 504 / ELL', health: 'Health records', records: 'Student records & enrollment', safety: 'Discipline log', it: 'Staff permissions & devices' }[c])).join(', ')}. Their dashboard is their own workspace only.` : cat.role === 'admin' ? 'Full administrator access to this school.' : catId === 'support' ? 'Gets only the workspace that matches their title.' : '';
+  const access = cat.caps?.length ? `Access: ${cat.caps.map(c => ({ services: 'IEP / 504 / ELL', health: 'Health records', records: 'Student records & enrollment', safety: 'Discipline log', security: 'Visitors, incidents, drills & building status', it: 'Staff permissions & devices' }[c])).join(', ')}. Their dashboard is their own workspace only.` : cat.role === 'admin' ? 'Full administrator access to this school.' : catId === 'support' ? 'Gets only the workspace that matches their title.' : '';
   let fields, onSubmit;
   if (catId === 'student') {
     fields = [schoolField, { id: 'first', type: 'text', label: 'First name', required: true }, { id: 'last', type: 'text', label: 'Last name', required: true },
