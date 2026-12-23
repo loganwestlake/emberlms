@@ -355,12 +355,13 @@ export async function viewChat(ctx, convId = null) {
     return `${!prev || new Date(at).toDateString() !== new Date(ms(prev.createdAt) || Date.now()).toDateString() ? `<div class="chat-day"><span>${dayLabel(at)}</span></div>` : ''}
       <div class="msg ${mine ? 'is-mine' : ''} ${grouped ? 'is-grouped' : ''} ${m.important && !m.deleted ? 'is-important' : ''} ${m.id === highlight ? 'is-hl' : ''}" data-msg="${escapeHtml(m.id)}" id="m-${escapeHtml(m.id)}">
         ${mine ? '' : `<div class="msg-av">${grouped ? '' : `<button data-who="${escapeHtml(m.senderUid)}" aria-label="${escapeHtml(m.senderName || '')}">${avatar(m.senderName || '?', null, 'w-8 h-8', 'text-[10px]')}</button>`}</div>`}
-        <div class="msg-wrap"><div class="msg-bubble">
+        <div class="msg-wrap">
+        ${m.deleted ? '' : `<div class="msg-tools" role="toolbar" aria-label="Message actions">${REACTIONS.slice(0, 5).map(([k, e]) => `<button data-react="${k}" aria-label="React ${e}">${e}</button>`).join('')}<button data-act="reply" aria-label="Reply">${ico('reply', 'w-4 h-4')}</button><button data-act="more" aria-label="More actions">${ico('ellipsis', 'w-4 h-4')}</button></div>`}
+        <div class="msg-bubble">
           ${grouped ? '' : `<div class="msg-meta">${mine ? '' : `<button class="msg-name" data-who="${escapeHtml(m.senderUid)}">${escapeHtml(m.senderName || 'Someone')}</button>`}<span>${fmtTime(at)}</span>${m.editedAt && !m.deleted ? '<span>· Edited</span>' : ''}</div>`}
           ${body}</div>
           ${reacts.length ? `<div class="msg-reacts">${reacts.map(([k, u]) => `<button class="msg-react ${u.includes(me) ? 'is-mine' : ''}" data-react="${k}" title="${escapeHtml(u.map(x => x === me ? 'You' : (people.find(p => p.uid === x)?.name || conv()?.names?.[x] || 'Someone')).join(', '))}">${REACTIONS.find(r => r[0] === k)?.[1] || ''} ${u.length}</button>`).join('')}</div>` : ''}
         </div>
-        ${m.deleted ? '' : `<div class="msg-tools" role="toolbar" aria-label="Message actions">${REACTIONS.slice(0, 5).map(([k, e]) => `<button data-react="${k}" aria-label="React ${e}">${e}</button>`).join('')}<button data-act="reply" aria-label="Reply" title="Reply">${ico('reply', 'w-4 h-4')}</button><button data-act="more" aria-label="More actions" title="More">${ico('ellipsis', 'w-4 h-4')}</button></div>`}
       </div>`;
   };
   function drawThread() {
